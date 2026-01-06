@@ -1,0 +1,74 @@
+<core:FragmentDefinition
+    xmlns="sap.m"
+    xmlns:core="sap.ui.core"
+    xmlns:l="sap.ui.layout"
+    xmlns:html="http://www.w3.org/1999/xhtml">
+
+    <List
+        id="messageList"
+        items="{app>/messages}"
+        growing="true"
+        growingThreshold="20"
+        noDataText="No messages yet">
+
+        <CustomListItem class="messageListItem">
+            <VBox class="{= ${app>type} === 'user' ? 'chatMessageUser' : 'chatMessageAgent' }">
+
+                <!-- Message Header -->
+                <HBox class="messageHeader">
+                    <core:Icon
+                        src="{= ${app>type} === 'user' ? 'sap-icon://person-placeholder' : 'sap-icon://customer' }"
+                        size="2rem"
+                        color="{= ${app>type} === 'user' ? '#0854a0' : '#2b7d2b' }"
+                        class="chatAvatar"/>
+
+                    <VBox class="sapUiSmallMarginBegin">
+                        <Text
+                            text="{= ${app>type} === 'user' ? 'You' : ${app>agentName} }"
+                            class="chatSender"/>
+                        <Text
+                            text="{app>timestamp}"
+                            class="chatTimestamp"/>
+                    </VBox>
+
+                    <ToolbarSpacer/>
+
+                    <ObjectStatus
+                        text="{app>status}"
+                        state="{= ${app>status} === 'complete' ? 'Success' : ${app>status} === 'processing' ? 'Warning' : 'None' }"
+                        visible="{= ${app>type} === 'agent' }"/>
+                </HBox>
+
+                <!-- Message Content -->
+                <FormattedText
+                    htmlText="{app>content}"
+                    class="chatContent sapUiSmallMarginTop"/>
+
+                <!-- Suggestions (for agent messages) -->
+                <VBox
+                    visible="{= ${app>suggestions} &amp;&amp; ${app>suggestions}.length > 0 }"
+                    class="sapUiSmallMarginTop">
+                    <Text text="{i18n>chatSuggestions}:" class="suggestionTitle"/>
+                    <List
+                        items="{
+                            path: 'app>suggestions',
+                            templateShareable: false
+                        }"
+                        mode="None"
+                        class="suggestionList">
+                        <StandardListItem
+                            title="{app>}"
+                            type="Active"
+                            icon="sap-icon://lightbulb"
+                            iconInset="false"
+                            press=".onSuggestionPress"
+                            class="suggestionItem"/>
+                    </List>
+                </VBox>
+
+            </VBox>
+        </CustomListItem>
+
+    </List>
+
+</core:FragmentDefinition>

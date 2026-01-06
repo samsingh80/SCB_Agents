@@ -1,0 +1,87 @@
+{
+  "xsappname": "earningsai-platform",
+  "tenant-mode": "dedicated",
+  "description": "Security descriptor for EarningsAI Agentic Platform",
+  "scopes": [
+    {
+      "name": "$XSAPPNAME.User",
+      "description": "Standard user access to platform"
+    },
+    {
+      "name": "$XSAPPNAME.Admin",
+      "description": "Administrator access"
+    },
+    {
+      "name": "$XSAPPNAME.Agent.Execute",
+      "description": "Execute AI agents"
+    },
+    {
+      "name": "$XSAPPNAME.Document.Upload",
+      "description": "Upload documents"
+    },
+    {
+      "name": "$XSAPPNAME.Document.View",
+      "description": "View documents and metadata"
+    },
+    {
+      "name": "$XSAPPNAME.Analysis.View",
+      "description": "View analysis results"
+    }
+  ],
+  "attributes": [
+    {
+      "name": "UserGroup",
+      "description": "User group for access control",
+      "valueType": "string"
+    }
+  ],
+  "role-templates": [
+    {
+      "name": "User",
+      "description": "Standard User Role",
+      "scope-references": [
+        "$XSAPPNAME.User",
+        "$XSAPPNAME.Document.View",
+        "$XSAPPNAME.Analysis.View"
+      ],
+      "attribute-references": []
+    },
+    {
+      "name": "Analyst",
+      "description": "Financial Analyst Role",
+      "scope-references": [
+        "$XSAPPNAME.User",
+        "$XSAPPNAME.Agent.Execute",
+        "$XSAPPNAME.Document.Upload",
+        "$XSAPPNAME.Document.View",
+        "$XSAPPNAME.Analysis.View"
+      ],
+      "attribute-references": []
+    },
+    {
+      "name": "Administrator",
+      "description": "Administrator Role",
+      "scope-references": [
+        "$XSAPPNAME.User",
+        "$XSAPPNAME.Admin",
+        "$XSAPPNAME.Agent.Execute",
+        "$XSAPPNAME.Document.Upload",
+        "$XSAPPNAME.Document.View",
+        "$XSAPPNAME.Analysis.View"
+      ],
+      "attribute-references": []
+    }
+  ],
+  "oauth2-configuration": {
+    "redirect-uris": [
+      "https://*.cfapps.sap.hana.ondemand.com/**",
+      "https://*.hana.ondemand.com/**"
+    ],
+    "grant-types": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "token-validity": 3600,
+    "refresh-token-validity": 43200
+  }
+}

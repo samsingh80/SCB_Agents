@@ -1,0 +1,38 @@
+specVersion: '3.1'
+metadata:
+  name: earningsai-ui
+type: application
+framework:
+  name: SAPUI5
+  version: '1.120.2'
+  libraries:
+    - name: sap.m
+    - name: sap.ui.core
+    - name: sap.ui.layout
+    - name: sap.f
+    - name: sap.uxap
+    - name: sap.suite.ui.microchart
+    - name: themelib_sap_horizon
+builder:
+  cachebuster:
+    signatureType: time
+server:
+  customMiddleware:
+    - name: fiori-tools-proxy
+      afterMiddleware: compression
+      configuration:
+        ignoreCertError: false
+        ui5:
+          path:
+            - /resources
+            - /test-resources
+          url: https://ui5.sap.com
+        backend:
+          - path: /api
+            url: http://localhost:5001
+            destination: local_backend
+    - name: fiori-tools-appreload
+      afterMiddleware: compression
+      configuration:
+        port: 8080
+        path: webapp

@@ -1,0 +1,189 @@
+<mvc:View
+    controllerName="com.earningsai.controller.AgentHealth"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:l="sap.ui.layout"
+    xmlns:micro="sap.suite.ui.microchart"
+    xmlns:core="sap.ui.core">
+
+    <Page
+        id="agentHealthPage"
+        title="{i18n>agentsTitle}"
+        showNavButton="true"
+        navButtonPress=".onNavBack">
+
+        <headerContent>
+            <Button
+                icon="sap-icon://refresh"
+                press=".onRefreshPress"/>
+        </headerContent>
+
+        <content>
+            <VBox class="sapUiSmallMargin">
+
+                <!-- System Health Banner -->
+                <Panel
+                    headerText="{i18n>agentsSystemHealth}"
+                    class="sapUiSmallMarginBottom">
+                    <MessageStrip
+                        text="{app>/systemHealth/message}"
+                        type="{app>/systemHealth/messageType}"
+                        showIcon="true"/>
+
+                    <l:Grid
+                        defaultSpan="L3 M6 S12"
+                        class="sapUiSmallMarginTop">
+                        <VBox class="sapUiTinyMargin">
+                            <Label text="Active Agents"/>
+                            <Text
+                                text="{app>/systemHealth/agentsActive} / {app>/systemHealth/agentsTotal}"
+                                class="healthMetric"/>
+                        </VBox>
+                        <VBox class="sapUiTinyMargin">
+                            <Label text="Tasks Today"/>
+                            <Text
+                                text="{app>/systemHealth/tasksToday}"
+                                class="healthMetric"/>
+                        </VBox>
+                        <VBox class="sapUiTinyMargin">
+                            <Label text="Avg Response Time"/>
+                            <Text
+                                text="{app>/systemHealth/avgResponseTime}"
+                                class="healthMetric"/>
+                        </VBox>
+                    </l:Grid>
+                </Panel>
+
+                <!-- Agent Grid -->
+                <Panel
+                    headerText="{i18n>agentsActive}"
+                    class="sapUiSmallMarginBottom">
+
+                    <l:Grid
+                        defaultSpan="L3 M6 S12"
+                        class="sapUiSmallMarginTop">
+
+                        <!-- Iterate through all agents -->
+                        <GenericTile
+                            items="{app>/agents}"
+                            class="sapUiTinyMargin agentTile"
+                            header="{app>name}"
+                            subheader="{app>status}"
+                            press=".onAgentPress"
+                            state="{app>statusState}">
+                            <tileContent>
+                                <TileContent>
+                                    <content>
+                                        <VBox>
+                                            <HBox class="sapUiTinyMarginBottom">
+                                                <core:Icon
+                                                    src="{app>icon}"
+                                                    size="2rem"
+                                                    color="#0854a0"/>
+                                            </HBox>
+                                            <HBox>
+                                                <Label text="Tasks:"/>
+                                                <Text text="{app>tasks}" class="sapUiTinyMarginBegin"/>
+                                            </HBox>
+                                            <HBox>
+                                                <Label text="Avg Time:"/>
+                                                <Text text="{app>avgTime}" class="sapUiTinyMarginBegin"/>
+                                            </HBox>
+                                            <HBox>
+                                                <Label text="Success:"/>
+                                                <Text text="{app>successRate}%" class="sapUiTinyMarginBegin"/>
+                                            </HBox>
+                                        </VBox>
+                                    </content>
+                                </TileContent>
+                            </tileContent>
+                        </GenericTile>
+
+                    </l:Grid>
+
+                </Panel>
+
+                <!-- Recent Workflows -->
+                <Panel
+                    headerText="{i18n>agentsRecentWorkflows}"
+                    class="sapUiSmallMarginBottom">
+
+                    <Table
+                        id="workflowTable"
+                        items="{app>/recentWorkflows}"
+                        growing="true"
+                        growingThreshold="10"
+                        mode="None">
+
+                        <columns>
+                            <Column width="120px">
+                                <Text text="Workflow ID"/>
+                            </Column>
+                            <Column>
+                                <Text text="Type"/>
+                            </Column>
+                            <Column width="100px">
+                                <Text text="Status"/>
+                            </Column>
+                            <Column width="100px">
+                                <Text text="Duration"/>
+                            </Column>
+                            <Column width="100px">
+                                <Text text="Time"/>
+                            </Column>
+                            <Column width="120px">
+                                <Text text="Actions"/>
+                            </Column>
+                        </columns>
+
+                        <items>
+                            <ColumnListItem>
+                                <cells>
+                                    <Text text="{app>id}"/>
+                                    <Text text="{app>type}"/>
+                                    <ObjectStatus
+                                        text="{app>status}"
+                                        state="{app>statusState}"/>
+                                    <Text text="{app>duration}"/>
+                                    <Text text="{app>timestamp}"/>
+                                    <HBox>
+                                        <Button
+                                            icon="sap-icon://show"
+                                            type="Transparent"
+                                            press=".onViewWorkflow"
+                                            tooltip="View Details"/>
+                                        <Button
+                                            icon="sap-icon://log"
+                                            type="Transparent"
+                                            press=".onViewLogs"
+                                            tooltip="View Logs"/>
+                                    </HBox>
+                                </cells>
+                            </ColumnListItem>
+                        </items>
+
+                    </Table>
+
+                </Panel>
+
+                <!-- Agent Performance Chart -->
+                <Panel
+                    headerText="{i18n>agentsPerformance}"
+                    class="sapUiSmallMarginBottom">
+
+                    <VBox class="sapUiSmallMargin" alignItems="Center">
+                        <Text
+                            text="Agent performance charts will be available in Phase 7"
+                            class="sapUiMediumMarginTop sapUiMediumMarginBottom"/>
+                        <Text
+                            text="Features: Task execution trends, success rates, response times"
+                            class="sapUiSmallMarginBottom"/>
+                    </VBox>
+
+                </Panel>
+
+            </VBox>
+        </content>
+
+    </Page>
+</mvc:View>

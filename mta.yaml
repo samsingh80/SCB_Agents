@@ -1,0 +1,155 @@
+_schema-version: '3.3.0'
+ID: earningsai-platform
+version: 1.0.15
+description: "Agentic AI Earnings Analysis Platform"
+provider: "SCB"
+
+parameters:
+  deploy_mode: html5-repo
+  enable-parallel-deployments: true
+
+modules:
+  # ========== PYTHON BACKEND ==========
+  - name: earningsai-backend
+    type: python
+    path: earningsai-backend
+    parameters:
+      instances: 1
+      memory: 6G
+      disk-quota: 10G
+      buildpack: python_buildpack
+      command: python -m gunicorn server:app --bind 0.0.0.0:$PORT --workers 1 --timeout 600
+    properties:
+      FLASK_ENV: production
+      FLASK_APP: server.py
+    requires:
+      - name: earningsai-uaa
+      - name: earningsai-hana
+      - name: earningsai-destination-srv
+      - name: earningsai-logs
+      - name: earningsai-aicore
+    provides:
+      - name: backend-url
+        properties:
+          url: "${default-url}"
+    build-parameters:
+      builder: custom
+      build-result: .
+      ignore:
+        - __pycache__/
+        - logs/
+        - "*.pyc"
+        - .pytest_cache/
+        - "*.zip"
+        - "*.mtar"
+        - node_modules/
+        - .git/
+        - .vscode/
+        - test_*.py
+        - "*_test.py"
+      commands:
+        - echo "Backend files ready for deployment"
+
+  # ========== UI5 APPLICATION ==========
+  - name: earningsai-ui
+    type: html5
+    path: earningsai-ui
+    build-parameters:
+      builder: custom
+      commands:
+        - npm install
+        - npm run build
+      supported-platforms: []
+      build-result: dist
+    provides:
+      - name: ui-resources
+        properties:
+          ui-path: dist
+
+  # ========== APPROUTER ==========
+  - name: earningsai-approuter
+    type: approuter.nodejs
+    path: earningsai-approuter
+    parameters:
+      disk-quota: 1024M
+      memory: 512M
+      keep-existing-routes: true
+    build-parameters:
+      builder: npm
+      requires:
+        - name: earningsai-ui
+          artifacts:
+            - './*'
+          target-path: resources/earningsai-ui
+    requires:
+      - name: earningsai-uaa
+      - name: earningsai-destination
+      - name: backend-url
+    provides:
+      - name: approuter-url
+        properties:
+          url: "${default-url}"
+
+resources:
+  # ========== XSUAA ==========
+  - name: earningsai-uaa
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: xsuaa
+      service-plan: application
+      path: ./xs-security.json
+      config:
+        xsappname: earningsai-platform-${space}
+        tenant-mode: dedicated
+        description: Security configuration for EarningsAI Platform
+        oauth2-configuration:
+          redirect-uris:
+            - https://*.cfapps.sap.hana.ondemand.com/**
+            - https://*.hana.ondemand.com/**
+
+  # ========== HANA SERVICE ==========
+  - name: earningsai-hana
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: earnings-ai-hana
+
+  # ========== DESTINATION SERVICE (for backend) ==========
+  - name: earningsai-destination-srv
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: dest_earningsai
+
+  # ========== APPLICATION LOGS ==========
+  - name: earningsai-logs
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: applogs_earningsai
+
+  # ========== AI CORE SERVICE ==========
+  - name: earningsai-aicore
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: AICore
+
+  # ========== DESTINATION SERVICE (for approuter) ==========
+  - name: earningsai-destination
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-plan: lite
+      config:
+        init_data:
+          instance:
+            existing_destinations_policy: update
+            destinations:
+              - Name: earningsai-backend
+                Description: EarningsAI Python Backend
+                URL: ~{backend-url/url}
+                Type: HTTP
+                ProxyType: Internet
+                Authentication: NoAuthentication
+                Timeout: 180000
+                HTML5.ForwardAuthToken: true
+                HTML5.DynamicDestination: true
+    requires:
+      - name: backend-url

@@ -1,0 +1,15 @@
+{
+  "name": "earningsai-approuter",
+  "version": "1.0.0",
+  "description": "Application Router for EarningsAI Platform",
+  "engines": {
+    "node": "^18.0.0 || ^20.0.0",
+    "npm": "^8.0.0 || ^9.0.0 || ^10.0.0"
+  },
+  "dependencies": {
+    "@sap/approuter": "^14.4.2"
+  },
+  "scripts": {
+    "start": "node node_modules/@sap/approuter/approuter.js"
+  }
+}

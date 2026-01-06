@@ -1,0 +1,20 @@
+{
+  "init_data": {
+    "instance": {
+      "existing_destinations_policy": "update",
+      "destinations": [
+        {
+          "Name": "earningsai-backend",
+          "Description": "EarningsAI Python Backend",
+          "URL": "https://s4hanad-s-development-40qq74qu-dev-earningsai-backend.cfapps.us10.hana.ondemand.com",
+          "Type": "HTTP",
+          "ProxyType": "Internet",
+          "Authentication": "NoAuthentication",
+          "Timeout": 180000,
+          "HTML5.ForwardAuthToken": true,
+          "HTML5.DynamicDestination": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,182 @@
+<mvc:View
+    controllerName="com.earningsai.controller.DocumentLibrary"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:l="sap.ui.layout"
+    xmlns:f="sap.f"
+    xmlns:core="sap.ui.core">
+
+    <Page
+        id="documentLibraryPage"
+        title="{i18n>documentsTitle}"
+        showNavButton="true"
+        navButtonPress=".onNavBack">
+
+        <headerContent>
+            <Button
+                text="{i18n>documentsUpload}"
+                icon="sap-icon://upload"
+                type="Emphasized"
+                press=".onUploadPress"/>
+            <Button
+                icon="sap-icon://refresh"
+                press=".onRefreshPress"/>
+        </headerContent>
+
+        <subHeader>
+            <Toolbar>
+                <SearchField
+                    id="searchField"
+                    placeholder="{i18n>documentsSearch}"
+                    width="400px"
+                    search=".onSearch"/>
+                <ToolbarSpacer/>
+                <Button
+                    text="{i18n>documentsFilter}"
+                    icon="sap-icon://filter"
+                    press=".onFilterPress"/>
+                <SegmentedButton
+                    selectedKey="{app>/viewMode}"
+                    selectionChange=".onViewModeChange">
+                    <items>
+                        <SegmentedButtonItem
+                            key="grid"
+                            icon="sap-icon://grid"
+                            tooltip="{i18n>documentsViewGrid}"/>
+                        <SegmentedButtonItem
+                            key="list"
+                            icon="sap-icon://list"
+                            tooltip="{i18n>documentsViewList}"/>
+                    </items>
+                </SegmentedButton>
+            </Toolbar>
+        </subHeader>
+
+        <content>
+            <VBox>
+
+                <!-- Grid View -->
+                <l:Grid
+                    id="documentGrid"
+                    defaultSpan="L3 M6 S12"
+                    visible="{= ${app>/viewMode} === 'grid' }"
+                    class="sapUiSmallMargin"
+                    content="{app>/documents}">
+
+                    <VBox class="documentCard sapUiTinyMargin">
+
+                        <!-- Document Icon -->
+                        <HBox justifyContent="Center" class="sapUiSmallMarginBottom">
+                            <core:Icon
+                                src="{app>icon}"
+                                size="3rem"
+                                color="#0854a0"/>
+                        </HBox>
+
+                        <!-- Document Info -->
+                        <VBox alignItems="Center" class="sapUiTinyMarginBottom">
+                            <Title
+                                text="{app>name}"
+                                level="H5"
+                                wrapping="true"
+                                textAlign="Center"
+                                class="documentTitle"/>
+                            <Text
+                                text="{app>company}"
+                                class="documentCompany"/>
+                            <Text
+                                text="{app>quarter}"
+                                class="documentQuarter"/>
+                            <Text
+                                text="{app>date}"
+                                class="documentDate"/>
+                        </VBox>
+
+                        <!-- Status -->
+                        <HBox justifyContent="Center" class="sapUiTinyMarginBottom">
+                            <ObjectStatus
+                                text="{app>status}"
+                                state="{app>statusState}"/>
+                        </HBox>
+
+                        <!-- Metadata -->
+                        <VBox class="sapUiTinyMarginTop sapUiTinyMarginBottom">
+                            <HBox visible="{= ${app>pages} !== undefined }">
+                                <Text text="Pages: " class="metadataLabel"/>
+                                <Text text="{app>pages}" class="metadataValue"/>
+                            </HBox>
+                            <HBox visible="{= ${app>sheets} !== undefined }">
+                                <Text text="Sheets: " class="metadataLabel"/>
+                                <Text text="{app>sheets}" class="metadataValue"/>
+                            </HBox>
+                            <HBox visible="{= ${app>chunks} !== undefined }">
+                                <Text text="Chunks: " class="metadataLabel"/>
+                                <Text text="{app>chunks}" class="metadataValue"/>
+                            </HBox>
+                        </VBox>
+
+                        <!-- Actions -->
+                        <HBox justifyContent="Center" class="sapUiSmallMarginTop">
+                            <Button
+                                text="{i18n>documentChat}"
+                                icon="sap-icon://conversation"
+                                press=".onChatAboutDocument"
+                                type="Emphasized"
+                                class="sapUiTinyMarginEnd"/>
+                            <Button
+                                text="{i18n>documentView}"
+                                icon="sap-icon://show"
+                                press=".onViewDocument"
+                                class="sapUiTinyMarginEnd"/>
+                            <Button
+                                icon="sap-icon://download"
+                                press=".onDownloadDocument"
+                                tooltip="Download"/>
+                        </HBox>
+
+                    </VBox>
+
+                </l:Grid>
+
+                <!-- List View -->
+                <List
+                    id="documentList"
+                    items="{app>/documents}"
+                    visible="{= ${app>/viewMode} === 'list' }"
+                    mode="None"
+                    class="sapUiSmallMargin">
+
+                    <StandardListItem
+                        title="{app>name}"
+                        description="{app>company} - {app>quarter}"
+                        icon="{app>icon}"
+                        info="{app>status}"
+                        infoState="{app>statusState}"
+                        type="Active"
+                        press=".onDocumentPress">
+                        <customData>
+                            <core:CustomData key="documentId" value="{app>id}"/>
+                        </customData>
+                    </StandardListItem>
+
+                </List>
+
+                <!-- Empty State -->
+                <IllustratedMessage
+                    visible="{= ${app>/documents}.length === 0 }"
+                    illustrationType="sapIllustrated Message-NoSearchResults"
+                    title="{i18n>documentsEmpty}"
+                    description="{i18n>documentsEmptyDescription}">
+                    <additionalContent>
+                        <Button
+                            text="{i18n>documentsEmptyButton}"
+                            type="Emphasized"
+                            press=".onUploadPress"/>
+                    </additionalContent>
+                </IllustratedMessage>
+
+            </VBox>
+        </content>
+
+    </Page>
+</mvc:View>

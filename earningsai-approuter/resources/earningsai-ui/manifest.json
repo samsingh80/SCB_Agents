@@ -1,0 +1,184 @@
+{
+  "_version": "1.59.0",
+  "sap.app": {
+    "id": "com.earningsai",
+    "type": "application",
+    "i18n": "i18n/i18n.properties",
+    "applicationVersion": {
+      "version": "1.0.0"
+    },
+    "title": "{{appTitle}}",
+    "description": "{{appDescription}}",
+    "resources": "resources.json",
+    "sourceTemplate": {
+      "id": "@sap/generator-fiori:basic",
+      "version": "1.12.3",
+      "toolsId": "5b8f1d8d-2c34-4a5e-9f12-3e4a5b6c7d8e"
+    },
+    "dataSources": {},
+    "crossNavigation": {
+      "inbounds": {
+        "intent1": {
+          "signature": {
+            "parameters": {},
+            "additionalParameters": "allowed"
+          },
+          "semanticObject": "EarningsAI",
+          "action": "display",
+          "title": "{{appTitle}}",
+          "icon": "sap-icon://BusinessSuiteInAppSymbols/icon-robot"
+        }
+      }
+    }
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "icons": {
+      "icon": "sap-icon://BusinessSuiteInAppSymbols/icon-robot",
+      "favIcon": "",
+      "phone": "",
+      "phone@2": "",
+      "tablet": "",
+      "tablet@2": ""
+    },
+    "deviceTypes": {
+      "desktop": true,
+      "tablet": true,
+      "phone": true
+    }
+  },
+  "sap.ui5": {
+    "flexEnabled": true,
+    "dependencies": {
+      "minUI5Version": "1.120.2",
+      "libs": {
+        "sap.m": {},
+        "sap.ui.core": {},
+        "sap.ui.layout": {},
+        "sap.f": {},
+        "sap.uxap": {},
+        "sap.suite.ui.microchart": {}
+      }
+    },
+    "contentDensities": {
+      "compact": true,
+      "cozy": true
+    },
+    "models": {
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "settings": {
+          "bundleName": "com.earningsai.i18n.i18n"
+        }
+      },
+      "app": {
+        "type": "sap.ui.model.json.JSONModel"
+      },
+      "device": {
+        "type": "sap.ui.model.json.JSONModel"
+      }
+    },
+    "resources": {
+      "css": [
+        {
+          "uri": "css/style.css"
+        }
+      ]
+    },
+    "routing": {
+      "config": {
+        "routerClass": "sap.m.routing.Router",
+        "viewType": "XML",
+        "async": true,
+        "viewPath": "com.earningsai.view",
+        "controlAggregation": "pages",
+        "controlId": "app",
+        "clearControlAggregation": false
+      },
+      "routes": [
+        {
+          "name": "RouteHome",
+          "pattern": "",
+          "target": [
+            "TargetHome"
+          ]
+        },
+        {
+          "name": "RouteChat",
+          "pattern": "chat",
+          "target": [
+            "TargetChat"
+          ]
+        },
+        {
+          "name": "RouteDocuments",
+          "pattern": "documents",
+          "target": [
+            "TargetDocuments"
+          ]
+        },
+        {
+          "name": "RouteAgents",
+          "pattern": "agents",
+          "target": [
+            "TargetAgents"
+          ]
+        },
+        {
+          "name": "RouteSettings",
+          "pattern": "settings",
+          "target": [
+            "TargetSettings"
+          ]
+        }
+      ],
+      "targets": {
+        "TargetHome": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "Home",
+          "viewName": "Home"
+        },
+        "TargetChat": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "Chat",
+          "viewName": "Chat"
+        },
+        "TargetDocuments": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "DocumentLibrary",
+          "viewName": "DocumentLibrary"
+        },
+        "TargetAgents": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "AgentHealth",
+          "viewName": "AgentHealth"
+        },
+        "TargetSettings": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "Settings",
+          "viewName": "Settings"
+        }
+      }
+    },
+    "rootView": {
+      "viewName": "com.earningsai.view.App",
+      "type": "XML",
+      "async": true,
+      "id": "App"
+    }
+  },
+  "sap.cloud": {
+    "public": true,
+    "service": "earningsai.service"
+  }
+}

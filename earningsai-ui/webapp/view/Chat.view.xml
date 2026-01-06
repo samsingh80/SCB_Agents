@@ -1,0 +1,170 @@
+<mvc:View
+    controllerName="com.earningsai.controller.Chat"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:l="sap.ui.layout"
+    xmlns:core="sap.ui.core"
+    xmlns:u="sap.ui.unified"
+    xmlns:html="http://www.w3.org/1999/xhtml">
+
+    <Page
+        id="chatPage"
+        title="{i18n>chatTitle}"
+        showNavButton="true"
+        navButtonPress=".onNavBack">
+
+        <content>
+            <l:Splitter
+                height="100%"
+                orientation="Horizontal">
+
+                <!-- Main Chat Area -->
+                <l:contentAreas>
+                    <VBox width="100%">
+
+                        <!-- Message List Container -->
+                        <ScrollContainer
+                            id="messageContainer"
+                            height="calc(100vh - 220px)"
+                            vertical="true"
+                            horizontal="false"
+                            class="chatMessageArea">
+
+                            <core:Fragment
+                                fragmentName="com.earningsai.view.fragments.MessageItem"
+                                type="XML"/>
+
+                        </ScrollContainer>
+
+                        <!-- Input Area -->
+                        <VBox class="chatInputArea">
+                            <Toolbar class="sapUiTinyMarginTop">
+                                <ToolbarSpacer/>
+                                <TextArea
+                                    id="messageInput"
+                                    value="{app>/currentMessage}"
+                                    placeholder="{i18n>chatPlaceholder}"
+                                    rows="2"
+                                    width="85%"
+                                    class="chatInput"
+                                    liveChange=".onMessageChange"/>
+                                <Button
+                                    icon="sap-icon://send"
+                                    type="Emphasized"
+                                    press=".onSendMessage"
+                                    enabled="{= ${app>/currentMessage}.length > 0 }"
+                                    tooltip="{i18n>chatSend}"/>
+                                <Button
+                                    icon="sap-icon://attachment"
+                                    press=".onAttachFile"
+                                    enabled="{= !${app>/isUploading} }"
+                                    tooltip="{i18n>chatAttach}"/>
+                                <Button
+                                    icon="sap-icon://microphone"
+                                    press=".onVoiceInput"
+                                    tooltip="{i18n>chatVoice}"/>
+                            </Toolbar>
+                        </VBox>
+
+                    </VBox>
+                </l:contentAreas>
+
+                <!-- Context Panel (Collapsible) -->
+                <l:contentAreas>
+                    <Panel
+                        id="contextPanel"
+                        headerText="Context"
+                        expandable="true"
+                        expanded="true"
+                        width="350px"
+                        class="contextPanel">
+
+                        <VBox class="sapUiSmallMargin">
+                            <!-- Active Documents Section -->
+                            <Title text="Active Documents" level="H5"/>
+                            <Text
+                                text="{= ${app>/activeDocuments}.length === 0 ? 'No documents in context' : ${app>/activeDocuments}.length + ' documents' }"
+                                class="sapUiTinyMarginTop sapUiTinyMarginBottom"/>
+
+                            <List
+                                items="{app>/activeDocuments}"
+                                noDataText="No active documents">
+                                <StandardListItem
+                                    title="{app>name}"
+                                    description="{= ${app>storage_type} === 'session_only' ? '🟡 Session Only' : (${app>storage_type} === 'embedded' ? '🟢 Embedded' : ${app>company} || 'Unknown') }"
+                                    info="{= ${app>storage_type} === 'session_only' ? 'This session only' : 'Permanent' }"
+                                    infoState="{= ${app>storage_type} === 'session_only' ? 'Warning' : 'Success' }"/>
+                            </List>
+
+                            <!-- Agent Workflow Section -->
+                            <Title text="Agent Workflow" level="H5" class="sapUiMediumMarginTop"/>
+                            <VBox class="sapUiTinyMarginTop" visible="{= ${app>/lastAgentsUsed} !== undefined }">
+                                <Label text="Agents Executed:" design="Bold"/>
+                                <Text
+                                    text="{= ${app>/lastAgentsUsed} ? ${app>/lastAgentsUsed}.join(' → ') : 'No agents executed yet' }"
+                                    class="sapUiTinyMarginBottom"/>
+
+                                <Label text="Agent Count:" design="Bold" class="sapUiTinyMarginTop"/>
+                                <Text
+                                    text="{= ${app>/agentCount} || 0 } agents"
+                                    class="sapUiTinyMarginBottom"/>
+                            </VBox>
+
+                            <!-- Data Quality Section -->
+                            <Title text="Data Quality" level="H5" class="sapUiMediumMarginTop"/>
+                            <VBox class="sapUiTinyMarginTop" visible="{= ${app>/lastConfidenceScore} !== undefined }">
+                                <Label text="Confidence Score:" design="Bold"/>
+                                <Text
+                                    text="{= ${app>/lastConfidenceScore} !== undefined ? (${app>/lastConfidenceScore} * 100).toFixed(0) + '%' : 'N/A' }"
+                                    class="sapUiTinyMarginBottom"/>
+                            </VBox>
+
+                            <!-- Sources Section -->
+                            <Title text="Data Sources" level="H5" class="sapUiMediumMarginTop"/>
+                            <VBox class="sapUiTinyMarginTop" visible="{= ${app>/lastSources} !== undefined }">
+                                <Label text="Sources Consulted:" design="Bold"/>
+                                <Text
+                                    text="{= ${app>/sourceCount} || 0 } sources"
+                                    class="sapUiTinyMarginBottom"/>
+
+                                <List
+                                    items="{app>/lastSources}"
+                                    noDataText="No sources yet">
+                                    <StandardListItem
+                                        title="{= ${app>store_type} || 'Unknown' }"
+                                        description="{= 'Results: ' + (${app>results_count} || 0) }"/>
+                                </List>
+                            </VBox>
+
+                            <!-- Performance Section -->
+                            <Title text="Performance" level="H5" class="sapUiMediumMarginTop"/>
+                            <VBox class="sapUiTinyMarginTop" visible="{= ${app>/lastProcessingTime} !== undefined }">
+                                <Label text="Processing Time:" design="Bold"/>
+                                <Text
+                                    text="{= ${app>/lastProcessingTime} !== undefined ? (${app>/lastProcessingTime}).toFixed(0) + 'ms' : 'N/A' }"
+                                    class="sapUiTinyMarginBottom"/>
+                            </VBox>
+
+                            <!-- Analysis Types Section -->
+                            <VBox class="sapUiTinyMarginTop" visible="{= ${app>/lastAnalysisTypes} !== undefined }">
+                                <Label text="Analysis Types:" design="Bold"/>
+                                <Text
+                                    text="{= ${app>/lastAnalysisTypes} ? ${app>/lastAnalysisTypes}.join(', ') : 'N/A' }"
+                                    class="sapUiTinyMarginBottom"/>
+                            </VBox>
+
+                            <!-- System Health Section -->
+                            <Title text="System Health" level="H5" class="sapUiMediumMarginTop"/>
+                            <Text
+                                text="{app>/systemHealth/agentsActive} of {app>/systemHealth/agentsTotal} agents active"
+                                class="sapUiTinyMarginTop"/>
+                        </VBox>
+
+                    </Panel>
+                </l:contentAreas>
+
+            </l:Splitter>
+        </content>
+
+    </Page>
+</mvc:View>

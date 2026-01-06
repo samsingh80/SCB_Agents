@@ -1,0 +1,26 @@
+{
+  "name": "earningsai-ui",
+  "version": "1.0.0",
+  "description": "EarningsAI Platform - SAP UI5 Frontend",
+  "scripts": {
+    "start": "ui5 serve --port 8080 --open index.html",
+    "build": "ui5 build --all --clean-dest --dest dist",
+    "build:mta": "mbt build",
+    "deploy": "fiori deploy",
+    "test": "npm run lint",
+    "lint": "eslint webapp"
+  },
+  "devDependencies": {
+    "@sap/ui5-builder-webide-extension": "^1.1.9",
+    "@sap/ux-ui5-tooling": "^1.12.3",
+    "@ui5/cli": "^3.9.0",
+    "eslint": "^8.57.0"
+  },
+  "ui5": {
+    "dependencies": [
+      "@sap/ui5-builder-webide-extension",
+      "@sap/ux-ui5-tooling"
+    ]
+  },
+  "sapuxLayer": "CUSTOMER_BASE"
+}

@@ -1,0 +1,104 @@
+<mvc:View
+    controllerName="com.earningsai.controller.Settings"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:l="sap.ui.layout"
+    xmlns:f="sap.ui.layout.form">
+
+    <Page
+        id="settingsPage"
+        title="{i18n>settingsTitle}"
+        showNavButton="true"
+        navButtonPress=".onNavBack">
+
+        <content>
+            <VBox class="sapUiSmallMargin">
+
+                <!-- Profile Section -->
+                <Panel
+                    headerText="{i18n>settingsProfile}"
+                    class="sapUiSmallMarginBottom">
+
+                    <f:SimpleForm
+                        editable="false"
+                        layout="ResponsiveGridLayout"
+                        labelSpanXL="4"
+                        labelSpanL="4"
+                        labelSpanM="4"
+                        labelSpanS="12"
+                        emptySpanXL="0"
+                        emptySpanL="0"
+                        emptySpanM="0"
+                        emptySpanS="0"
+                        columnsXL="2"
+                        columnsL="2"
+                        columnsM="1">
+
+                        <f:content>
+                            <Label text="Name"/>
+                            <Text text="{app>/user/name}"/>
+
+                            <Label text="Email"/>
+                            <Text text="{app>/user/email}"/>
+
+                            <Label text="Role"/>
+                            <Text text="{app>/user/role}"/>
+                        </f:content>
+
+                    </f:SimpleForm>
+
+                </Panel>
+
+                <!-- Preferences Section -->
+                <Panel
+                    headerText="{i18n>settingsPreferences}"
+                    class="sapUiSmallMarginBottom">
+
+                    <VBox class="sapUiSmallMargin">
+                        <Text
+                            text="User preferences will be available in future releases"
+                            class="sapUiMediumMarginTop sapUiMediumMarginBottom"/>
+                        <Text text="Features planned:" class="sapUiSmallMarginBottom"/>
+                        <List>
+                            <StandardListItem
+                                title="Default agent workflows"
+                                icon="sap-icon://settings"/>
+                            <StandardListItem
+                                title="Notification preferences"
+                                icon="sap-icon://bell"/>
+                            <StandardListItem
+                                title="Theme selection"
+                                icon="sap-icon://palette"/>
+                            <StandardListItem
+                                title="Language preferences"
+                                icon="sap-icon://world"/>
+                        </List>
+                    </VBox>
+
+                </Panel>
+
+                <!-- About Section -->
+                <Panel
+                    headerText="About"
+                    class="sapUiSmallMarginBottom">
+
+                    <VBox class="sapUiSmallMargin">
+                        <Label text="Application Version"/>
+                        <Text text="1.0.0" class="sapUiTinyMarginBottom"/>
+
+                        <Label text="UI5 Version"/>
+                        <Text text="1.120.2" class="sapUiTinyMarginBottom"/>
+
+                        <Label text="Description"/>
+                        <Text
+                            text="Agentic AI Platform for Earnings Analysis"
+                            class="sapUiTinyMarginBottom"/>
+                    </VBox>
+
+                </Panel>
+
+            </VBox>
+        </content>
+
+    </Page>
+</mvc:View>

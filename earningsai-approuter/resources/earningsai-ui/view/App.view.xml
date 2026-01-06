@@ -1,0 +1,12 @@
+<mvc:View
+    controllerName="com.earningsai.controller.App"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    displayBlock="true">
+
+    <Shell id="shell">
+        <App id="app" class="earningsAIApp">
+            <!-- Pages will be loaded here by the router -->
+        </App>
+    </Shell>
+</mvc:View>

@@ -1,0 +1,371 @@
+/* ===================================== */
+/* EarningsAI Platform - Custom Styles */
+/* ===================================== */
+
+/* ==================== */
+/* Home Page Styles     */
+/* ==================== */
+
+.homePage .sapMGT {
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+}
+
+.homePage .sapMGT:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.tilePointer {
+    cursor: pointer;
+}
+
+/* ==================== */
+/* Chat Interface       */
+/* ==================== */
+
+.chatMessageArea {
+    background-color: #f5f5f5;
+    padding: 1rem;
+    min-height: calc(100vh - 220px);
+}
+
+.chatMessageUser {
+    background-color: #0854a0;
+    color: white;
+    padding: 1rem;
+    margin: 0.5rem 0;
+    border-radius: 8px;
+    max-width: 70%;
+    margin-left: auto;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.chatMessageUser .messageHeader {
+    margin-bottom: 0.5rem;
+    font-weight: bold;
+}
+
+.chatMessageUser .sapMText,
+.chatMessageUser .sapUiFormattedText {
+    color: white;
+}
+
+.chatMessageAgent {
+    background-color: white;
+    padding: 1rem;
+    margin: 0.5rem 0;
+    border-radius: 8px;
+    max-width: 70%;
+    border-left: 4px solid #0854a0;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.chatMessageAgent .messageHeader {
+    margin-bottom: 0.5rem;
+    color: #0854a0;
+    font-weight: bold;
+}
+
+.messageHeader {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.messageHeader .sapUiIcon {
+    font-size: 1.25rem;
+}
+
+.chatContent {
+    line-height: 1.5;
+    word-wrap: break-word;
+}
+
+.chatTimestamp {
+    font-size: 0.75rem;
+    color: #666;
+    margin-top: 0.5rem;
+    text-align: right;
+}
+
+.chatAvatar {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    margin-right: 0.5rem;
+}
+
+.chatSender {
+    font-weight: bold;
+    color: #0854a0;
+    margin-bottom: 0.25rem;
+}
+
+.suggestionList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.suggestionItem {
+    background-color: #e8f0fe;
+    color: #0854a0;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.suggestionItem:hover {
+    background-color: #0854a0;
+    color: white;
+}
+
+.messageInputArea {
+    background-color: white;
+    border-top: 1px solid #e0e0e0;
+    padding: 1rem;
+}
+
+.contextPanel {
+    background-color: #fafafa;
+    padding: 1rem;
+    border-left: 1px solid #e0e0e0;
+    height: 100%;
+    overflow-y: auto;
+}
+
+.contextPanel .sapMTitle {
+    color: #0854a0;
+    margin-bottom: 0.5rem;
+}
+
+.contextDocument {
+    background-color: white;
+    padding: 0.75rem;
+    margin: 0.5rem 0;
+    border-radius: 4px;
+    border-left: 3px solid #0854a0;
+}
+
+.agentStatusItem {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.agentStatusItem:last-child {
+    border-bottom: none;
+}
+
+/* ==================== */
+/* Document Library     */
+/* ==================== */
+
+.documentCard {
+    background-color: white;
+    padding: 1.5rem;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: all 0.2s ease;
+}
+
+.documentCard:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    transform: translateY(-2px);
+}
+
+.documentTitle {
+    color: #0854a0;
+    font-weight: bold;
+    margin: 0.5rem 0;
+}
+
+.documentCompany {
+    color: #333;
+    font-weight: 500;
+    font-size: 0.875rem;
+}
+
+.documentQuarter {
+    color: #666;
+    font-size: 0.875rem;
+}
+
+.documentDate {
+    color: #999;
+    font-size: 0.75rem;
+}
+
+.metadataLabel {
+    font-weight: 500;
+    color: #666;
+    margin-right: 0.25rem;
+}
+
+.metadataValue {
+    color: #333;
+}
+
+/* ==================== */
+/* Agent Health         */
+/* ==================== */
+
+.agentTile {
+    transition: all 0.2s ease;
+}
+
+.agentTile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.healthMetric {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #0854a0;
+}
+
+.agentIcon {
+    color: #0854a0;
+}
+
+/* ==================== */
+/* Status Colors        */
+/* ==================== */
+
+.statusSuccess {
+    color: #2b7d2b;
+}
+
+.statusWarning {
+    color: #e78c07;
+}
+
+.statusError {
+    color: #bb0000;
+}
+
+.statusInfo {
+    color: #0854a0;
+}
+
+/* ==================== */
+/* Loading States       */
+/* ==================== */
+
+.loadingIndicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+}
+
+.loadingDots {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.loadingDot {
+    width: 0.5rem;
+    height: 0.5rem;
+    background-color: #0854a0;
+    border-radius: 50%;
+    animation: loadingPulse 1.4s infinite ease-in-out both;
+}
+
+.loadingDot:nth-child(1) {
+    animation-delay: -0.32s;
+}
+
+.loadingDot:nth-child(2) {
+    animation-delay: -0.16s;
+}
+
+@keyframes loadingPulse {
+    0%, 80%, 100% {
+        opacity: 0.3;
+        transform: scale(0.8);
+    }
+    40% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* ==================== */
+/* Responsive Design    */
+/* ==================== */
+
+@media (max-width: 768px) {
+    .chatMessageUser,
+    .chatMessageAgent {
+        max-width: 90%;
+    }
+
+    .contextPanel {
+        display: none;
+    }
+
+    .documentCard {
+        padding: 1rem;
+    }
+}
+
+/* ==================== */
+/* Utility Classes      */
+/* ==================== */
+
+.fullWidth {
+    width: 100%;
+}
+
+.textCenter {
+    text-align: center;
+}
+
+.textBold {
+    font-weight: bold;
+}
+
+.colorPrimary {
+    color: #0854a0;
+}
+
+.colorSecondary {
+    color: #666;
+}
+
+.noMargin {
+    margin: 0;
+}
+
+.noPadding {
+    padding: 0;
+}
+
+/* ==================== */
+/* Scrollbar Styling    */
+/* ==================== */
+
+.sapMScrollCont::-webkit-scrollbar {
+    width: 8px;
+}
+
+.sapMScrollCont::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+.sapMScrollCont::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 4px;
+}
+
+.sapMScrollCont::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}

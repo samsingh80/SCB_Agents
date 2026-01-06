@@ -1,0 +1,12 @@
+DEPLOYMENT MARKER FILE
+======================
+This file forces Cloud Foundry to detect content changes and upload the backend module.
+
+Deployment Version: 1.0.3-hana-cloud-fix
+Timestamp: 2026-01-06T10:57:00+05:30
+
+Critical Fix: Support for 'hana-cloud' service label in VCAP_SERVICES credential extraction
+- DBADMIN and DBDEV services use 'hana-cloud' label, not 'hana'
+- Updated get_hana_service_credentials() to check both labels
+
+This file ensures the backend with the credential fix is properly deployed.
