@@ -1,0 +1,261 @@
+{
+  "agentCard": {
+    "id": "earningsai-ecosystem-agent",
+    "version": "1.0.0",
+    "name": "EarningsAI Ecosystem Agent",
+    "description": "Financial document processing and analysis agent with vector search, Excel analysis, and multi-format document understanding capabilities",
+    "capabilities": [
+      {
+        "name": "document_processing",
+        "description": "Process PDF, Excel, text, and image documents with OCR and content extraction",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "document_url": {
+              "type": "string",
+              "description": "URL or path to the document to process"
+            },
+            "document_type": {
+              "type": "string",
+              "enum": ["pdf", "excel", "text", "image"],
+              "description": "Type of document to process"
+            },
+            "processing_options": {
+              "type": "object",
+              "description": "Additional processing options",
+              "properties": {
+                "extract_tables": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "ocr_enabled": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "extract_images": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "required": ["document_url", "document_type"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["success", "error"]
+            },
+            "document_id": {
+              "type": "string"
+            },
+            "extracted_text": {
+              "type": "string"
+            },
+            "tables": {
+              "type": "array"
+            },
+            "metadata": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "name": "vector_search",
+        "description": "Semantic search across embedded financial documents using HANA vector database",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Natural language query"
+            },
+            "top_k": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Number of results to return"
+            },
+            "filters": {
+              "type": "object",
+              "description": "Metadata filters",
+              "properties": {
+                "document_type": {
+                  "type": "string"
+                },
+                "date_range": {
+                  "type": "object"
+                },
+                "company": {
+                  "type": "string"
+                }
+              }
+            },
+            "min_similarity": {
+              "type": "number",
+              "default": 0.7,
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Minimum similarity threshold"
+            }
+          },
+          "required": ["query"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "chunk_text": {
+                    "type": "string"
+                  },
+                  "similarity_score": {
+                    "type": "number"
+                  },
+                  "metadata": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "query_time_ms": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      {
+        "name": "excel_analysis",
+        "description": "Analyze Excel data using Coda framework for financial insights",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "excel_url": {
+              "type": "string",
+              "description": "URL or path to Excel file"
+            },
+            "analysis_type": {
+              "type": "string",
+              "enum": ["peer_analysis", "trend_analysis", "variance_analysis", "general_query"],
+              "description": "Type of analysis to perform"
+            },
+            "query": {
+              "type": "string",
+              "description": "Natural language query about the Excel data"
+            },
+            "sheet_name": {
+              "type": "string",
+              "description": "Specific sheet to analyze (optional)"
+            }
+          },
+          "required": ["excel_url", "query"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "analysis_result": {
+              "type": "string"
+            },
+            "data_summary": {
+              "type": "object"
+            },
+            "insights": {
+              "type": "array"
+            }
+          }
+        }
+      },
+      {
+        "name": "dublin_core_metadata",
+        "description": "Extract and manage Dublin Core metadata for documents",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "document_url": {
+              "type": "string"
+            },
+            "operation": {
+              "type": "string",
+              "enum": ["extract", "update", "query"],
+              "default": "extract"
+            }
+          },
+          "required": ["document_url"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "metadata": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "creator": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "endpoint": "https://[REPLACE-WITH-YOUR-APP-URL].cfapps.sap.hana.ondemand.com/a2a",
+    "authentication": {
+      "type": "oauth2",
+      "token_url": "https://[REPLACE-WITH-XSUAA-URL]/oauth/token",
+      "scopes": ["earningsai.read", "earningsai.write"]
+    },
+    "metadata": {
+      "vendor": "SAP BTP",
+      "deployment": "Cloud Foundry",
+      "region": "US10",
+      "version": "1.0.15",
+      "registry_type": "private",
+      "created_date": "2026-01-06",
+      "last_updated": "2026-01-06",
+      "status": "active",
+      "cost_model": "free_internal",
+      "rate_limits": {
+        "requests_per_minute": 60,
+        "requests_per_hour": 1000
+      },
+      "support": {
+        "documentation": "https://github.com/samsingh80/ecosystemagent",
+        "contact": "earningsai-support@example.com"
+      },
+      "tags": ["financial-analysis", "document-processing", "vector-search", "excel-analysis", "earnings"]
+    }
+  }
+}
