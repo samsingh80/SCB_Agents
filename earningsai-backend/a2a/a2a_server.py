@@ -14,7 +14,7 @@ from flask import Blueprint, request, jsonify
 # Try to import dependencies with fallbacks
 try:
     from logger_setup import get_logger
-    logger = get_logger(__name__)
+    logger = get_logger()
 except ImportError:
     import logging
     logging.basicConfig(level=logging.INFO)

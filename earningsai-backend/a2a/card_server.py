@@ -13,7 +13,7 @@ from flask import Blueprint, jsonify, request
 # Try to import logger_setup, fallback to basic logging if not available
 try:
     from logger_setup import get_logger
-    logger = get_logger(__name__)
+    logger = get_logger()
 except ImportError:
     import logging
     logging.basicConfig(level=logging.INFO)
