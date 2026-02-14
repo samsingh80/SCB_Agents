@@ -251,9 +251,353 @@ sap.ui.define([
         },
 
         onUploadPress: function () {
-            this.showMessageToast("Upload functionality will be available in Phase 4");
-            // Navigate to chat for now
-            this.getRouter().navTo("RouteChat");
+            var that = this;
+
+            // Create file uploader dialog if not exists
+            if (!this._uploadDialog) {
+                this._uploadDialog = new sap.m.Dialog({
+                    title: "Upload Document",
+                    contentWidth: "500px",
+                    content: [
+                        new sap.m.VBox({
+                            items: [
+                                new sap.m.Label({ text: "Select file to upload" }),
+                                new sap.ui.unified.FileUploader({
+                                    id: "fileUploader",
+                                    name: "file",
+                                    uploadOnChange: false,
+                                    multiple: false,
+                                    fileType: ["pdf", "xlsx", "xls", "docx", "doc", "txt"],
+                                    mimeType: ["application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 
+                                              "application/vnd.ms-excel", "application/msword", 
+                                              "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"],
+                                    style: "Emphasized",
+                                    buttonText: "Select File",
+                                    width: "100%"
+                                }),
+                                new sap.m.Label({ text: "Storage Option", class: "sapUiSmallMarginTop" }),
+                                new sap.m.Select({
+                                    id: "storageTypeSelect",
+                                    width: "100%",
+                                    selectedKey: "create_embeddings",
+                                    items: [
+                                        new sap.ui.core.Item({ 
+                                            key: "create_embeddings", 
+                                            text: "Permanent Storage (with embeddings)" 
+                                        }),
+                                        new sap.ui.core.Item({ 
+                                            key: "session_only", 
+                                            text: "Session Only (no embeddings)" 
+                                        })
+                                    ]
+                                })
+                            ]
+                        })
+                    ],
+                    beginButton: new sap.m.Button({
+                        text: "Upload",
+                        type: "Emphasized",
+                        press: function () {
+                            that._executeUpload();
+                        }
+                    }),
+                    endButton: new sap.m.Button({
+                        text: "Cancel",
+                        press: function () {
+                            that._uploadDialog.close();
+                        }
+                    })
+                });
+            }
+
+            this._uploadDialog.open();
+        },
+
+        _executeUpload: function () {
+            var oFileUploader = sap.ui.getCore().byId("fileUploader");
+            var oFile = oFileUploader.oFileUpload.files[0];
+
+            if (!oFile) {
+                this.showErrorMessage("Please select a file first");
+                return;
+            }
+
+            var storageType = sap.ui.getCore().byId("storageTypeSelect").getSelectedKey();
+            var that = this;
+
+            // Close upload dialog
+            this._uploadDialog.close();
+
+            // Create progress dialog
+            this._createProgressDialog(oFile.name);
+
+            // Prepare form data
+            var formData = new FormData();
+            formData.append("file", oFile);
+            formData.append("storage_type", storageType);
+
+            // Get or create session ID
+            var oModel = this.getModel("app");
+            var sSessionId = oModel.getProperty("/sessionId");
+            if (!sSessionId) {
+                sSessionId = this._generateUUID();
+                oModel.setProperty("/sessionId", sSessionId);
+            }
+            formData.append("session_id", sSessionId);
+
+            // Generate stream ID for progress tracking
+            var streamId = "stream-" + Date.now() + "-" + Math.random().toString(36).substr(2, 9);
+            formData.append("stream_id", streamId);
+
+            // Connect to SSE stream first
+            that._connectToProgressStream(streamId, oFile.name);
+
+            // Upload file with progress tracking
+            fetch("/api/upload", {
+                method: "POST",
+                body: formData,
+                credentials: "include"
+            })
+            .catch(function (error) {
+                console.error("Upload request error:", error);
+                // Don't close dialog here - let SSE handle completion
+            });
+        },
+
+        _createProgressDialog: function (filename) {
+            var that = this;
+
+            if (!this._progressDialog) {
+                this._progressDialog = new sap.m.Dialog({
+                    title: "Processing Document",
+                    contentWidth: "600px",
+                    content: [
+                        new sap.m.VBox({
+                            items: [
+                                new sap.m.Text({
+                                    id: "progressFilename",
+                                    text: ""
+                                }).addStyleClass("sapUiSmallMarginBottom"),
+                                new sap.m.ProgressIndicator({
+                                    id: "progressIndicator",
+                                    percentValue: 0,
+                                    displayValue: "Starting...",
+                                    showValue: true,
+                                    state: "None"
+                                }).addStyleClass("sapUiMediumMarginBottom"),
+                                new sap.m.VBox({
+                                    id: "progressMessages",
+                                    width: "100%"
+                                }).addStyleClass("sapUiSmallMarginTop")
+                            ]
+                        })
+                    ],
+                    endButton: new sap.m.Button({
+                        text: "Close",
+                        enabled: false,
+                        id: "progressCloseButton",
+                        press: function () {
+                            that._closeProgressDialog();
+                        }
+                    })
+                });
+            }
+
+            // Reset and show dialog
+            sap.ui.getCore().byId("progressFilename").setText("📄 " + filename);
+            sap.ui.getCore().byId("progressIndicator").setPercentValue(0);
+            sap.ui.getCore().byId("progressIndicator").setDisplayValue("Starting...");
+            sap.ui.getCore().byId("progressIndicator").setState("None");
+            sap.ui.getCore().byId("progressMessages").destroyItems();
+            sap.ui.getCore().byId("progressCloseButton").setEnabled(false);
+
+            this._progressDialog.open();
+        },
+
+        _connectToProgressStream: function (streamId, filename) {
+            var that = this;
+            var sseUrl = "/api/progress/" + streamId;
+
+            // Create EventSource for SSE
+            var eventSource = new EventSource(sseUrl);
+
+            eventSource.onmessage = function (event) {
+                try {
+                    var data = JSON.parse(event.data);
+                    that._handleProgressEvent(data);
+                } catch (e) {
+                    console.error("Error parsing SSE event:", e);
+                }
+            };
+
+            eventSource.onerror = function (error) {
+                console.error("SSE connection error:", error);
+                eventSource.close();
+                that._closeProgressDialog();
+                that.showErrorMessage("Connection to progress stream lost");
+            };
+
+            // Store reference for cleanup
+            this._currentEventSource = eventSource;
+        },
+
+        _handleProgressEvent: function (event) {
+            var progressIndicator = sap.ui.getCore().byId("progressIndicator");
+            var messagesBox = sap.ui.getCore().byId("progressMessages");
+
+            // Handle different event types
+            if (event.type === "stage_progress") {
+                // Update progress bar
+                progressIndicator.setPercentValue(event.progress || 0);
+                progressIndicator.setDisplayValue(event.message || "Processing...");
+
+                if (event.status === "complete") {
+                    progressIndicator.setState("Success");
+                } else if (event.status === "error" || event.status === "rejected") {
+                    progressIndicator.setState("Error");
+                } else {
+                    progressIndicator.setState("Information");
+                }
+            } else if (event.type === "agent_message") {
+                // Handle agent messages (including rejection messages)
+                var messageText = event.message || "";
+                var icon = "sap-icon://message-information";
+                var iconColor = "#0854a0";
+
+                // Check if this is a rejection message
+                if (messageText.toLowerCase().includes("rejected")) {
+                    icon = "sap-icon://warning";
+                    iconColor = "#e9730c";
+                    progressIndicator.setState("Warning");
+                    progressIndicator.setDisplayValue("Document Rejected");
+                }
+
+                var agentMsg = new sap.m.VBox({
+                    items: [
+                        new sap.m.HBox({
+                            alignItems: "Center",
+                            items: [
+                                new sap.ui.core.Icon({
+                                    src: icon,
+                                    size: "1rem",
+                                    color: iconColor
+                                }).addStyleClass("sapUiTinyMarginEnd"),
+                                new sap.m.Text({
+                                    text: messageText
+                                })
+                            ]
+                        })
+                    ]
+                }).addStyleClass("sapUiTinyMarginBottom");
+
+                messagesBox.addItem(agentMsg);
+
+                // If rejected, enable close button immediately
+                if (messageText.toLowerCase().includes("rejected")) {
+                    sap.ui.getCore().byId("progressCloseButton").setEnabled(true);
+                }
+            } else if (event.type === "agent_activity") {
+                // Add agent activity message
+                var icon = this._getAgentIcon(event.status);
+                var message = new sap.m.HBox({
+                    alignItems: "Center",
+                    items: [
+                        new sap.ui.core.Icon({
+                            src: icon,
+                            size: "1rem"
+                        }).addStyleClass("sapUiTinyMarginEnd"),
+                        new sap.m.Text({
+                            text: event.agent + ": " + event.message
+                        })
+                    ]
+                }).addStyleClass("sapUiTinyMarginBottom");
+
+                messagesBox.addItem(message);
+            } else if (event.type === "a2a_communication") {
+                // Add A2A communication message (highlight these)
+                var commMessage = new sap.m.HBox({
+                    alignItems: "Center",
+                    items: [
+                        new sap.ui.core.Icon({
+                            src: "sap-icon://share",
+                            size: "1rem",
+                            color: "#0854a0"
+                        }).addStyleClass("sapUiTinyMarginEnd"),
+                        new sap.m.Text({
+                            text: event.from_agent + " → " + event.to_agent + ": " + event.message
+                        }).addStyleClass("sapUiSmallMarginEnd")
+                    ]
+                }).addStyleClass("sapUiTinyMarginBottom");
+
+                messagesBox.addItem(commMessage);
+            }
+
+            // Auto-scroll to bottom
+            setTimeout(function () {
+                var oDialog = messagesBox.getParent().getParent();
+                if (oDialog && oDialog.$()) {
+                    var scrollDiv = oDialog.$().find(".sapMDialogScroll");
+                    if (scrollDiv.length > 0) {
+                        scrollDiv.scrollTop(scrollDiv[0].scrollHeight);
+                    }
+                }
+            }, 100);
+
+            // Check if processing is complete or rejected
+            if (event.type === "stage_progress" && (event.status === "complete" || event.status === "rejected")) {
+                // Enable close button
+                sap.ui.getCore().byId("progressCloseButton").setEnabled(true);
+
+                // Close EventSource
+                if (this._currentEventSource) {
+                    this._currentEventSource.close();
+                    this._currentEventSource = null;
+                }
+
+                // Determine message based on status
+                var completionMessage = event.status === "rejected" 
+                    ? "⚠️ Document was rejected by Gatekeeper" 
+                    : "✅ Document processing complete!";
+
+                // Auto-close after 5 seconds (longer for rejection to read message)
+                var autoCloseDelay = event.status === "rejected" ? 5000 : 3000;
+                setTimeout(function () {
+                    this._closeProgressDialog();
+                    if (event.status === "rejected") {
+                        this.showErrorMessage(completionMessage);
+                    } else {
+                        this.showMessageToast(completionMessage);
+                    }
+                    this.loadDocuments();
+                }.bind(this), autoCloseDelay);
+            }
+        },
+
+        _getAgentIcon: function (status) {
+            switch (status) {
+                case "started":
+                    return "sap-icon://begin";
+                case "progress":
+                    return "sap-icon://process";
+                case "complete":
+                    return "sap-icon://accept";
+                case "error":
+                    return "sap-icon://error";
+                default:
+                    return "sap-icon://message-information";
+            }
+        },
+
+        _closeProgressDialog: function () {
+            if (this._progressDialog) {
+                this._progressDialog.close();
+            }
+
+            // Close EventSource if still open
+            if (this._currentEventSource) {
+                this._currentEventSource.close();
+                this._currentEventSource = null;
+            }
         },
 
         onRefreshPress: function () {
@@ -265,38 +609,94 @@ sap.ui.define([
             var oSource = oEvent.getSource();
             var oBindingContext = oSource.getBindingContext("app");
             var oDocument = oBindingContext.getObject();
+            var that = this;
 
-            // Navigate to chat
-            this.getRouter().navTo("RouteChat");
-
-            // Add document to active context
+            // Get or create session ID
             var oModel = this.getModel("app");
-            var aActiveDocuments = oModel.getProperty("/activeDocuments") || [];
-
-            // Check if already in context
-            var bExists = aActiveDocuments.some(function (doc) {
-                return doc.id === oDocument.id;
-            });
-
-            if (!bExists) {
-                aActiveDocuments.push(oDocument);
-                oModel.setProperty("/activeDocuments", aActiveDocuments);
+            var sSessionId = oModel.getProperty("/sessionId");
+            if (!sSessionId) {
+                sSessionId = this._generateUUID();
+                oModel.setProperty("/sessionId", sSessionId);
             }
 
-            // Add a message to chat
-            setTimeout(function () {
-                var aMessages = oModel.getProperty("/messages");
-                aMessages.push({
-                    type: "agent",
-                    agentName: "System",
-                    agentType: "system",
-                    content: "<p>📄 <strong>" + oDocument.name + "</strong> has been added to the conversation context.</p>" +
-                            "<p>You can now ask me questions about this document!</p>",
-                    timestamp: new Date().toLocaleTimeString(),
-                    status: "complete"
-                });
-                oModel.setProperty("/messages", aMessages);
-            }, 500);
+            // Show loading message
+            this.setBusy(true);
+
+            // Call backend to load document into session
+            fetch("/api/load-document-to-session", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                credentials: "include",
+                body: JSON.stringify({
+                    doc_id: oDocument.id,
+                    session_id: sSessionId
+                })
+            })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("Failed to load document to session");
+                }
+                return response.json();
+            })
+            .then(function (data) {
+                that.setBusy(false);
+
+                if (data.success) {
+                    // Navigate to chat
+                    that.getRouter().navTo("RouteChat");
+
+                    // Add document to active context with storage type
+                    var aActiveDocuments = oModel.getProperty("/activeDocuments") || [];
+
+                    // Check if already in context
+                    var bExists = aActiveDocuments.some(function (doc) {
+                        return doc.id === oDocument.id;
+                    });
+
+                    if (!bExists) {
+                        // Add storage_type to document
+                        var oDocWithStorage = Object.assign({}, oDocument, {
+                            storage_type: data.storage_type || "permanent"
+                        });
+                        aActiveDocuments.push(oDocWithStorage);
+                        oModel.setProperty("/activeDocuments", aActiveDocuments);
+                    }
+
+                    // Add a success message to chat
+                    setTimeout(function () {
+                        var aMessages = oModel.getProperty("/messages");
+                        aMessages.push({
+                            type: "agent",
+                            agentName: "System",
+                            agentType: "system",
+                            content: "<p>📄 <strong>" + oDocument.name + "</strong> has been loaded into your session.</p>" +
+                                    "<p>You can now ask me questions about this document!</p>",
+                            timestamp: new Date().toLocaleTimeString(),
+                            status: "complete"
+                        });
+                        oModel.setProperty("/messages", aMessages);
+                    }, 500);
+
+                    that.showMessageToast("Document loaded successfully");
+                } else {
+                    that.showErrorMessage("Failed to load document: " + (data.error || "Unknown error"));
+                }
+            })
+            .catch(function (error) {
+                that.setBusy(false);
+                that.showErrorMessage("Failed to load document to session: " + error.message);
+            });
+        },
+
+        _generateUUID: function () {
+            // Simple UUID generation
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0,
+                    v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
         },
 
         onViewDocument: function (oEvent) {

@@ -79,7 +79,8 @@
     ],
     "grant-types": [
       "authorization_code",
-      "refresh_token"
+      "refresh_token",
+      "client_credentials"
     ],
     "token-validity": 3600,
     "refresh-token-validity": 43200

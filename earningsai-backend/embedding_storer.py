@@ -20,7 +20,8 @@ logger = get_logger()
 logger.info("====> embeddings_storer.py -> AIC CREDENTIALS <====")
 
 vcap_services = os.environ.get("VCAP_SERVICES")
-destination_service_credentials = get_destination_service_credentials(vcap_services)
+destination_service_credentials = get_destination_service_credentials(
+    vcap_services)
 
 try:
     oauth_token = generate_token(
@@ -30,7 +31,8 @@ try:
     )
 except requests.exceptions.HTTPError as e:
     if e.response is not None and e.response.status_code == 500:
-        raise Exception("HTTP 500: Check if the client secret is correct.") from e
+        raise Exception(
+            "HTTP 500: Check if the client secret is correct.") from e
     else:
         raise
 
@@ -43,6 +45,7 @@ aicore_details = fetch_destination_details(
 )
 AIC_CREDENTIALS = extract_aicore_credentials(aicore_details)
 logger.info("AIC Credential", AIC_CREDENTIALS)
+
 
 def get_existing_file_info_from_db():
     """Retrieve unique file info from three HANA tables."""
@@ -84,6 +87,7 @@ def get_existing_file_info_from_db():
         if conn:
             release_db_connection(conn)
 
+
 def compute_file_hash(file_path):
     """Calculate MD5 hash of a file's content."""
     logger.debug(f"Computing hash for file: {file_path}")
@@ -95,9 +99,11 @@ def compute_file_hash(file_path):
     logger.debug(f"Hash computed: {file_hash}")
     return file_hash
 
+
 def store_embeddings(vector_store, texts, embeddings, metadatas):
     """Store embeddings and metadata in the HANA database using CHUNK_ID as primary key."""
-    logger.info(f"[v1.0.15-FORCED] Storing {len(embeddings)} embeddings in HANA DB table {vector_store.table_name}")
+    logger.info(
+        f"[v1.0.15-FORCED] Storing {len(embeddings)} embeddings in HANA DB table {vector_store.table_name}")
 
     def validate_metadata(meta):
         """Validate and clean metadata dictionary."""
@@ -106,16 +112,19 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
         page = meta.get("page", 0)
 
         if not isinstance(source_file, str):
-            logger.info(f"source_file is not a string, converting: {source_file} (type: {type(source_file)})")
+            logger.info(
+                f"source_file is not a string, converting: {source_file} (type: {type(source_file)})")
             source_file = str(source_file)
         if not isinstance(content_hash, str):
-            logger.info(f"content_hash is not a string, converting: {content_hash} (type: {type(content_hash)})")
+            logger.info(
+                f"content_hash is not a string, converting: {content_hash} (type: {type(content_hash)})")
             content_hash = str(content_hash)
         if not isinstance(page, int):
             try:
                 page = int(page)
             except Exception:
-                logger.info(f"page is not an integer, defaulting to 0: {page} (type: {type(page)})")
+                logger.info(
+                    f"page is not an integer, defaulting to 0: {page} (type: {type(page)})")
                 page = 0
 
         return {"source_file": source_file, "content_hash": content_hash, "page": page}
@@ -124,15 +133,16 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
     if not texts or not embeddings or not metadatas:
         logger.info("Empty inputs provided to store_embeddings")
         return
-    
+
     if len(texts) != len(embeddings) or len(texts) != len(metadatas):
-        logger.info(f"Mismatched input lengths: texts={len(texts)}, embeddings={len(embeddings)}, metadatas={len(metadatas)}")
+        logger.info(
+            f"Mismatched input lengths: texts={len(texts)}, embeddings={len(embeddings)}, metadatas={len(metadatas)}")
         return
 
     filtered_metadatas = []
     filtered_texts = []
     filtered_embeddings = []
-    
+
     for i, meta in enumerate(metadatas):
         try:
             logger.debug(f"Processing metadata at index {i}: {meta}")
@@ -141,18 +151,24 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
             filtered_texts.append(texts[i])
             filtered_embeddings.append(embeddings[i])
         except Exception as e:
-            logger.info(f"Skipping metadata at index {i} due to validation error: {e}. Metadata: {meta}")
+            logger.info(
+                f"Skipping metadata at index {i} due to validation error: {e}. Metadata: {meta}")
             continue
-    
+
     if not filtered_texts:
-        logger.warning("No valid embeddings to store after validation. Skipping DB insert.")
+        logger.warning(
+            "No valid embeddings to store after validation. Skipping DB insert.")
         return
 
     try:
-        logger.info(f"About to store {len(filtered_embeddings)} embeddings in {vector_store.table_name}")
-        logger.debug(f"Sample text: {filtered_texts[0] if filtered_texts else 'None'}")
-        logger.debug(f"Sample metadata: {filtered_metadatas[0] if filtered_metadatas else 'None'}")
-        logger.debug(f"Sample embedding shape: {len(filtered_embeddings[0]) if filtered_embeddings else 'None'}")
+        logger.info(
+            f"About to store {len(filtered_embeddings)} embeddings in {vector_store.table_name}")
+        logger.debug(
+            f"Sample text: {filtered_texts[0] if filtered_texts else 'None'}")
+        logger.debug(
+            f"Sample metadata: {filtered_metadatas[0] if filtered_metadatas else 'None'}")
+        logger.debug(
+            f"Sample embedding shape: {len(filtered_embeddings[0]) if filtered_embeddings else 'None'}")
 
         # Convert embeddings to proper format if needed
         processed_embeddings = []
@@ -168,10 +184,10 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
         # CRITICAL FIX v1.0.15: Use CHUNK_ID instead of DOC_ID in INSERT statement
         import uuid
         import json
-        
+
         conn = vector_store.connection
         cursor = conn.cursor()
-        
+
         try:
             # MODIFIED SQL STRUCTURE to force CF cache invalidation
             # Using explicit column list with CHUNK_ID as primary key
@@ -181,9 +197,10 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
             (CHUNK_ID, {table_columns})
             VALUES (?, ?, TO_REAL_VECTOR(?), ?)
             """
-            
-            logger.info(f"[v1.0.15-CACHE-BUST] Using INSERT with CHUNK_ID primary key column")
-            
+
+            logger.info(
+                f"[v1.0.15-CACHE-BUST] Using INSERT with CHUNK_ID primary key column")
+
             # Prepare data batch with UUID for CHUNK_ID
             batch_data = []
             for idx in range(len(filtered_texts)):
@@ -191,14 +208,16 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
                 content_text = filtered_texts[idx]
                 vector_string = str(processed_embeddings[idx])
                 metadata_json_string = json.dumps(filtered_metadatas[idx])
-                batch_data.append((unique_chunk_id, content_text, vector_string, metadata_json_string))
-            
+                batch_data.append(
+                    (unique_chunk_id, content_text, vector_string, metadata_json_string))
+
             # Execute batch insert with CHUNK_ID
             cursor.executemany(insert_statement, batch_data)
             conn.commit()
-            
-            logger.info(f"✅ [v1.0.15-SUCCESS] Inserted {len(batch_data)} embeddings with CHUNK_ID UUIDs into {vector_store.table_name}")
-            
+
+            logger.info(
+                f"✅ [v1.0.15-SUCCESS] Inserted {len(batch_data)} embeddings with CHUNK_ID UUIDs into {vector_store.table_name}")
+
         except Exception as e:
             logger.error(f"[v1.0.15-ERROR] Insert failed: {e}", exc_info=True)
             conn.rollback()
@@ -211,13 +230,17 @@ def store_embeddings(vector_store, texts, embeddings, metadatas):
         cursor = conn.cursor()
         cursor.execute(f"SELECT COUNT(*) FROM {vector_store.table_name}")
         count = cursor.fetchone()[0]
-        logger.info(f"Table {vector_store.table_name} now contains {count} total records")
+        logger.info(
+            f"Table {vector_store.table_name} now contains {count} total records")
         cursor.close()
 
     except Exception as e:
-        logger.info(f"❌ Error storing embeddings in {vector_store.table_name}: {e}", exc_info=True)
-        logger.info(f"Error details - texts count: {len(filtered_texts)}, embeddings count: {len(filtered_embeddings)}")
+        logger.info(
+            f"❌ Error storing embeddings in {vector_store.table_name}: {e}", exc_info=True)
+        logger.info(
+            f"Error details - texts count: {len(filtered_texts)}, embeddings count: {len(filtered_embeddings)}")
         raise
+
 
 def delete_embeddings_for_file(table_name, source_file):
     """Remove embeddings for a specific file from a table."""
@@ -234,10 +257,12 @@ def delete_embeddings_for_file(table_name, source_file):
         cursor.execute(query, (source_file,))
         deleted_count = cursor.rowcount
         conn.commit()
-        logger.info(f"🗑️ Deleted {deleted_count} embeddings for {source_file} from {table_name}")
+        logger.info(
+            f"🗑️ Deleted {deleted_count} embeddings for {source_file} from {table_name}")
         return deleted_count
     except Exception as e:
-        logger.info(f"❌ Error deleting embeddings for {source_file} from {table_name}: {e}")
+        logger.info(
+            f"❌ Error deleting embeddings for {source_file} from {table_name}: {e}")
         if conn:
             conn.rollback()
         return 0
@@ -247,9 +272,11 @@ def delete_embeddings_for_file(table_name, source_file):
         if conn:
             release_db_connection(conn)
 
+
 def remove_duplicates(table_name):
     """Eliminate duplicate entries in a specified table."""
-    logger.info(f"Removing duplicate entries from vector store table: {table_name}")
+    logger.info(
+        f"Removing duplicate entries from vector store table: {table_name}")
     conn = None
     cursor = None
     try:
@@ -268,7 +295,8 @@ def remove_duplicates(table_name):
         """
         cursor.execute(select_query)
         all_records = cursor.fetchall()
-        logger.info(f"Retrieved {len(all_records)} total records from {table_name}")
+        logger.info(
+            f"Retrieved {len(all_records)} total records from {table_name}")
 
         if not all_records:
             logger.info(f"No records to deduplicate in {table_name}")
@@ -282,25 +310,30 @@ def remove_duplicates(table_name):
             content_hash = content_hash or "unknown"
             key = (str(vec_text), source_file, page, content_hash)
             if key not in unique_records:
-                unique_records[key] = (vec_text, vec_vector, vec_meta, chunk_id)
+                unique_records[key] = (
+                    vec_text, vec_vector, vec_meta, chunk_id)
 
         logger.info(f"Truncating table {table_name}")
         cursor.execute(f"TRUNCATE TABLE {table_name}")
 
-        logger.info(f"Inserting {len(unique_records)} unique records into {table_name}")
+        logger.info(
+            f"Inserting {len(unique_records)} unique records into {table_name}")
         insert_query = f"""
         INSERT INTO {table_name} (CHUNK_TEXT, EMBEDDING, CHUNK_METADATA, CHUNK_ID)
         VALUES (?, ?, ?, ?)
         """
         for vec_text, vec_vector, vec_meta, chunk_id in unique_records.values():
-            cursor.execute(insert_query, (vec_text, vec_vector, vec_meta, chunk_id))
-        
+            cursor.execute(
+                insert_query, (vec_text, vec_vector, vec_meta, chunk_id))
+
         records_removed = len(all_records) - len(unique_records)
         conn.commit()
-        logger.info(f"🧹 Removed {records_removed} duplicates from {table_name}")
+        logger.info(
+            f"🧹 Removed {records_removed} duplicates from {table_name}")
         return records_removed
     except Exception as e:
-        logger.info(f"❌ Error removing duplicates from {table_name}: {e}", exc_info=True)
+        logger.info(
+            f"❌ Error removing duplicates from {table_name}: {e}", exc_info=True)
         if conn:
             conn.rollback()
         return 0
@@ -310,98 +343,109 @@ def remove_duplicates(table_name):
         if conn:
             release_db_connection(conn)
 
-def process_and_store_embeddings (directory_path, force_overwrite_files=None, model_name=EMBEDDING_MODEL, doc_id=None):
+
+def process_and_store_embeddings(directory_path, force_overwrite_files=None, model_name=EMBEDDING_MODEL, doc_id=None):
     """Process files from a single directory and store embeddings based on file type."""
     logger.info("EmbStorer: 9.1 - Starting process_and_store_embeddings")
-    logger.info(f"Processing files from {directory_path} with model: {model_name}")
+    logger.info(
+        f"Processing files from {directory_path} with model: {model_name}")
 
     # Step 9.1: Validate directory and initialize variables
-    logger.info("EmbStorer: 9.1 - Validating directory and initializing variables")
+    logger.info(
+        "EmbStorer: 9.1 - Validating directory and initializing variables")
     if force_overwrite_files is None:
-        force_overwrite_files=set()
+        force_overwrite_files = set()
 
     if not os.path.exists(directory_path):
         logger.info(f"Directory {directory_path} does not exist")
         return
 
     logger.debug(f"Directory path received: {directory_path}")
-    files_in_dir=os.listdir(directory_path)
+    files_in_dir = os.listdir(directory_path)
     logger.debug(f"Files in directory: {files_in_dir}")
 
     if not files_in_dir:
         logger.warning(f"No files found in directory: {directory_path}")
         return
 
-    existing_file_info=get_existing_file_info_from_db()
+    existing_file_info = get_existing_file_info_from_db()
 
-    def clean_metadata (meta, file_hash_dict):
+    def clean_metadata(meta, file_hash_dict):
         """Clean metadata to ensure proper format"""
-        cleaned=dict(meta)
-        sf=cleaned.get("source_file")
+        cleaned = dict(meta)
+        sf = cleaned.get("source_file")
         if isinstance(sf, dict):
             logger.info("Fixing source_file metadata from dict to string")
-            cleaned["source_file"]=json.dumps(sf)
+            cleaned["source_file"] = json.dumps(sf)
         elif not isinstance(sf, str):
-            cleaned["source_file"]=str(sf)
+            cleaned["source_file"] = str(sf)
 
         # Add content hash
-        cleaned["content_hash"]=file_hash_dict.get(cleaned.get("source_file"), "unknown")
+        cleaned["content_hash"] = file_hash_dict.get(
+            cleaned.get("source_file"), "unknown")
         return cleaned
 
     # Step 9.2: Categorize files
     logger.info("EmbStorer: 9.2 - Categorizing files")
-    pdf_files_info={}
-    pdf_files_to_process=set()
-    excel_files_info={}
-    excel_files_to_process=set()
+    pdf_files_info = {}
+    pdf_files_to_process = set()
+    excel_files_info = {}
+    excel_files_to_process = set()
 
     for f in files_in_dir:
         if not isinstance(f, str):
-            logger.warning(f"Skipping non-string filename in directory: {f} (type: {type(f)})")
+            logger.warning(
+                f"Skipping non-string filename in directory: {f} (type: {type(f)})")
             continue
 
-        file_path=os.path.join(directory_path, f)
+        file_path = os.path.join(directory_path, f)
         if not os.path.isfile(file_path):
             logger.debug(f"Skipping non-file: {file_path}")
             continue
 
-        current_hash=compute_file_hash(file_path)
+        current_hash = compute_file_hash(file_path)
 
         if f.lower().endswith('.pdf'):
-            pdf_files_info[f]=current_hash
+            pdf_files_info[f] = current_hash
             if f not in existing_file_info:
                 logger.info(f"New PDF file detected: {f}")
                 pdf_files_to_process.add(f)
             elif existing_file_info[f] != current_hash:
-                logger.info(f"Content changed for PDF {f}: old hash {existing_file_info[f]}, new hash {current_hash}")
+                logger.info(
+                    f"Content changed for PDF {f}: old hash {existing_file_info[f]}, new hash {current_hash}")
                 pdf_files_to_process.add(f)
             elif f in force_overwrite_files:
                 logger.info(f"Forced overwrite requested for PDF {f}")
                 pdf_files_to_process.add(f)
         elif f.lower().endswith(('.xlsx', '.xls')):
-            excel_files_info[f]=current_hash
+            excel_files_info[f] = current_hash
             if f not in existing_file_info:
                 logger.info(f"New Excel file detected: {f}")
                 excel_files_to_process.add(f)
             elif existing_file_info[f] != current_hash:
-                logger.info(f"Content changed for Excel {f}: old hash {existing_file_info[f]}, new hash {current_hash}")
+                logger.info(
+                    f"Content changed for Excel {f}: old hash {existing_file_info[f]}, new hash {current_hash}")
                 excel_files_to_process.add(f)
             elif f in force_overwrite_files:
                 logger.info(f"Forced overwrite requested for Excel {f}")
                 excel_files_to_process.add(f)
 
-    logger.info(f"Found {len(pdf_files_info)} PDF files, {len(pdf_files_to_process)} need processing")
+    logger.info(
+        f"Found {len(pdf_files_info)} PDF files, {len(pdf_files_to_process)} need processing")
     logger.info(f"PDF files to process: {pdf_files_to_process}")
-    logger.info(f"Found {len(excel_files_info)} Excel files, {len(excel_files_to_process)} need processing")
+    logger.info(
+        f"Found {len(excel_files_info)} Excel files, {len(excel_files_to_process)} need processing")
     logger.info(f"Excel files to process: {excel_files_to_process}")
     logger.info(f"force_overwrite_files: {force_overwrite_files}")
-    logger.info(f"existing_file_info keys: {list(existing_file_info.keys())[:10]}")
+    logger.info(
+        f"existing_file_info keys: {list(existing_file_info.keys())[:10]}")
 
     if not pdf_files_to_process and not excel_files_to_process:
         logger.warning("⚠️ NO FILES TO PROCESS - Early return triggered!")
         logger.warning(f"  PDF files found: {list(pdf_files_info.keys())}")
         logger.warning(f"  Excel files found: {list(excel_files_info.keys())}")
-        logger.warning(f"  Existing files in DB: {list(existing_file_info.keys())[:20]}")
+        logger.warning(
+            f"  Existing files in DB: {list(existing_file_info.keys())[:20]}")
         logger.warning(f"  Force overwrite files: {force_overwrite_files}")
         return
 
@@ -411,15 +455,16 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
         from gen_ai_hub.proxy import GenAIHubProxyClient
         logger.info(f"AIC Credentials: {json.dumps(AIC_CREDENTIALS)}")
 
-        proxy_client=GenAIHubProxyClient(
-            base_url = AIC_CREDENTIALS['aic_base_url'],
-            auth_url = AIC_CREDENTIALS['aic_auth_url'],
-            client_id = AIC_CREDENTIALS['clientid'],
-            client_secret = AIC_CREDENTIALS['clientsecret'],
-            resource_group = AIC_CREDENTIALS['resource_group']
+        proxy_client = GenAIHubProxyClient(
+            base_url=AIC_CREDENTIALS['aic_base_url'],
+            auth_url=AIC_CREDENTIALS['aic_auth_url'],
+            client_id=AIC_CREDENTIALS['clientid'],
+            client_secret=AIC_CREDENTIALS['clientsecret'],
+            resource_group=AIC_CREDENTIALS['resource_group']
         )
 
-        embedding_model=init_embedding_model(model_name=EMBEDDING_MODEL, proxy_client = proxy_client)
+        embedding_model = init_embedding_model(
+            model_name=EMBEDDING_MODEL, proxy_client=proxy_client)
         logger.info("Embedding model initialized successfully")
     except Exception as e:
         logger.info(f"Failed to initialize embedding model: {e}")
@@ -429,23 +474,24 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
     # Get database connection
     logger.info("EmbStorer: 9.25 - Acquiring database connection")
     try:
-        conn=get_db_connection()
+        conn = get_db_connection()
     except Exception as e:
-        logger.info(f"EmbStorer: 9.25 - Failed to acquire database connection: {e}", exc_info = True)
+        logger.info(
+            f"EmbStorer: 9.25 - Failed to acquire database connection: {e}", exc_info=True)
         logger.info(
             "EmbStorer: ERROR - Database connection failed. Embedding process will not continue. "
             "This is a critical error that prevents reaching Step 10 in server.py.")
         return
 
     # Process files
-    def process_pdf_task ():
+    def process_pdf_task():
         logger.info("EmbStorer: 9.19 - Starting PDF sequential processing task")
 
-        successful_files=0
-        failed_files=0
+        successful_files = 0
+        failed_files = 0
 
-        pdf_files=[f for f in os.listdir(directory_path)
-                   if f.lower().endswith('.pdf') and f in pdf_files_to_process]
+        pdf_files = [f for f in os.listdir(directory_path)
+                     if f.lower().endswith('.pdf') and f in pdf_files_to_process]
 
         if not pdf_files:
             logger.info(f"No PDFs in {directory_path} to process")
@@ -454,31 +500,31 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
         logger.info(f"Found {len(pdf_files)} PDFs to process")
 
         for pdf in pdf_files:
-            pdf_path=os.path.join(directory_path, pdf)
-            filename=os.path.basename(pdf_path)
-            is_transcript='transcript' in filename.lower()
-            table_key='transcript' if is_transcript else 'non_transcript'
-            table_name=TABLE_NAMES[table_key]
+            pdf_path = os.path.join(directory_path, pdf)
+            filename = os.path.basename(pdf_path)
+            is_transcript = 'transcript' in filename.lower()
+            table_key = 'transcript' if is_transcript else 'non_transcript'
+            table_name = TABLE_NAMES[table_key]
 
             logger.info(f"Processing PDF: {pdf}")
             print(f"Processing: {pdf}")
 
             try:
-                embeddings=process_pdf_with_embeddings(pdf_path, model_name)
+                embeddings = process_pdf_with_embeddings(pdf_path, model_name)
 
                 if not embeddings:
                     print(f"  WARNING: No embeddings for {pdf}")
-                    failed_files+=1
+                    failed_files += 1
                     continue
 
                 # Prepare DB wrapper
-                store=HanaDB(
-                    connection = conn,
-                    embedding = embedding_model,
-                    table_name = table_name,
-                    content_column = "CHUNK_TEXT",
-                    metadata_column = "CHUNK_METADATA",
-                    vector_column = "EMBEDDING"
+                store = HanaDB(
+                    connection=conn,
+                    embedding=embedding_model,
+                    table_name=table_name,
+                    content_column="CHUNK_TEXT",
+                    metadata_column="CHUNK_METADATA",
+                    vector_column="EMBEDDING"
                 )
 
                 # Delete old embeddings if required
@@ -487,20 +533,22 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
                     delete_embeddings_for_file(table_name, pdf)
 
                 # Extract components
-                texts=[doc.page_content for doc, _ in embeddings]
-                vectors=[vec for _, vec in embeddings]
-                metadatas=[clean_metadata(doc.metadata, pdf_files_info) for doc, _ in embeddings]
+                texts = [doc.page_content for doc, _ in embeddings]
+                vectors = [vec for _, vec in embeddings]
+                metadatas = [clean_metadata(
+                    doc.metadata, pdf_files_info) for doc, _ in embeddings]
 
                 # Insert into DB
                 logger.info(f"Inserting {len(texts)} embeddings for {pdf}")
                 store_embeddings(store, texts, vectors, metadatas)
 
                 print(f"  SUCCESS: Stored {len(texts)} embeddings for {pdf}")
-                successful_files+=1
+                successful_files += 1
 
             except Exception as e:
-                logger.error(f"Failed to process {pdf}: {str(e)}", exc_info = True)
-                failed_files+=1
+                logger.error(
+                    f"Failed to process {pdf}: {str(e)}", exc_info=True)
+                failed_files += 1
 
             finally:
                 try:
@@ -529,32 +577,35 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
                     os.remove(pdf_path)
                     logger.info(f"Deleted processed PDF file: {pdf_path}")
                 except Exception as e:
-                    logger.warning(f"Failed to delete PDF file {pdf_path}: {e}")
+                    logger.warning(
+                        f"Failed to delete PDF file {pdf_path}: {e}")
 
         print(f"\n=== PROCESSING SUMMARY ===")
         logger.info("PDF sequential processing task completed")
         logger.info(f"Files processed successfully: {successful_files}")
         logger.info(f"Files failed/skipped: {failed_files}")
 
-    
     # Processing Excel Files:
-    def process_excel_task ():
-        logger.info("EmbStorer: 9.21 - Starting sequential Excel processing task")
+
+    def process_excel_task():
+        logger.info(
+            "EmbStorer: 9.21 - Starting sequential Excel processing task")
 
         if not excel_files_to_process:
             logger.info("No Excel files to process.")
             return
 
-        all_excel_embeddings=process_all_excel(directory_path, model_name)
+        all_excel_embeddings = process_all_excel(directory_path, model_name)
 
         if not all_excel_embeddings:
             logger.warning("No embeddings returned from Excel processing.")
             return
 
-        logger.info(f"Total Excel embeddings received: {len(all_excel_embeddings)}")
+        logger.info(
+            f"Total Excel embeddings received: {len(all_excel_embeddings)}")
 
         for doc, emb in all_excel_embeddings:
-            source_file=doc.metadata.get("source_file")
+            source_file = doc.metadata.get("source_file")
             if source_file not in excel_files_to_process:
                 continue
 
@@ -565,28 +616,31 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
             try:
                 # Delete old embeddings
                 if source_file in existing_file_info or source_file in force_overwrite_files:
-                    logger.info(f"Deleting existing embeddings for Excel: {source_file}")
-                    delete_embeddings_for_file(TABLE_NAMES['excel_non_transcript'], source_file)
+                    logger.info(
+                        f"Deleting existing embeddings for Excel: {source_file}")
+                    delete_embeddings_for_file(
+                        TABLE_NAMES['excel_non_transcript'], source_file)
 
                 # Setup DB wrapper
-                store=HanaDB(
-                    connection = conn,
-                    embedding = embedding_model,
-                    table_name = TABLE_NAMES['excel_non_transcript'],
-                    content_column = "CHUNK_TEXT",
-                    metadata_column = "CHUNK_METADATA",
-                    vector_column = "EMBEDDING"
+                store = HanaDB(
+                    connection=conn,
+                    embedding=embedding_model,
+                    table_name=TABLE_NAMES['excel_non_transcript'],
+                    content_column="CHUNK_TEXT",
+                    metadata_column="CHUNK_METADATA",
+                    vector_column="EMBEDDING"
                 )
 
-                text=doc.page_content
-                meta=clean_metadata(doc.metadata, excel_files_info)
+                text = doc.page_content
+                meta = clean_metadata(doc.metadata, excel_files_info)
 
                 store_embeddings(store, [text], [emb], [meta])
 
                 logger.info(f"Stored embedding for Excel file: {source_file}")
 
             except Exception as e:
-                logger.error(f"Failed to process Excel file {source_file}: {str(e)}", exc_info = True)
+                logger.error(
+                    f"Failed to process Excel file {source_file}: {str(e)}", exc_info=True)
 
             finally:
                 try:
@@ -611,36 +665,58 @@ def process_and_store_embeddings (directory_path, force_overwrite_files=None, mo
                     os.remove(os.path.join(directory_path, source_file))
                     logger.info(f"Deleted processed Excel file: {source_file}")
                 except Exception as e:
-                    logger.warning(f"Failed to delete Excel file {source_file}: {e}")
+                    logger.warning(
+                        f"Failed to delete Excel file {source_file}: {e}")
 
         logger.info("Excel sequential processing task completed")
 
-    
     # Process files sequentially
-    logger.info("EmbStorer: 9.23 - Starting sequential processing of PDF and Excel files")
+    logger.info(
+        "EmbStorer: 9.23 - Starting sequential processing of PDF and Excel files")
 
-    with ThreadPoolExecutor(max_workers = 1) as executor:
+    with ThreadPoolExecutor(max_workers=1) as executor:
         # Submit PDF task
-        future_pdf=executor.submit(process_pdf_task)
+        future_pdf = executor.submit(process_pdf_task)
         future_pdf.result()
 
         # Submit Excel task
-        future_excel=executor.submit(process_excel_task)
+        future_excel = executor.submit(process_excel_task)
         future_excel.result()
 
-    logger.info("EmbStorer: 9.24 - Sequential processing of PDF and Excel files completed")
+    logger.info(
+        "EmbStorer: 9.24 - Sequential processing of PDF and Excel files completed")
 
-    
     # Remove duplicates
     logger.info("EmbStorer: 9.35 - Starting duplicate removal process")
     try:
-        pdf_transcript_removed=remove_duplicates(TABLE_NAMES['transcript'])
-        pdf_non_transcript_removed=remove_duplicates(TABLE_NAMES['non_transcript'])
-        excel_non_transcript_removed=remove_duplicates(TABLE_NAMES['excel_non_transcript'])
-        total_removed=pdf_transcript_removed + pdf_non_transcript_removed + excel_non_transcript_removed
+        pdf_transcript_removed = remove_duplicates(TABLE_NAMES['transcript'])
+        pdf_non_transcript_removed = remove_duplicates(
+            TABLE_NAMES['non_transcript'])
+        excel_non_transcript_removed = remove_duplicates(
+            TABLE_NAMES['excel_non_transcript'])
+        total_removed = pdf_transcript_removed + \
+            pdf_non_transcript_removed + excel_non_transcript_removed
         logger.info(f"Total duplicates removed: {total_removed}")
-        logger.info("EmbStorer: 9.37 - Embedding storage process completed successfully")
+        logger.info(
+            "EmbStorer: 9.37 - Embedding storage process completed successfully")
     except Exception as e:
-        logger.info(f"EmbStorer: ERROR - Exception during duplicate removal: {e}", exc_info = True)
-        logger.info("EmbStorer: ERROR - Duplicate removal failed. This may prevent reaching Step 10 in server.py.")
-        return
+        logger.info(
+            f"EmbStorer: ERROR - Exception during duplicate removal: {e}", exc_info=True)
+        logger.info(
+            "EmbStorer: ERROR - Duplicate removal failed. This may prevent reaching Step 10 in server.py.")
+    finally:
+        # CRITICAL FIX v1.0.149: Always release database connection
+        # This prevents connection pool exhaustion that causes subsequent queries to hang
+        if conn:
+            try:
+                conn.commit()  # Ensure all changes are committed
+                release_db_connection(conn)
+                logger.info(
+                    "EmbStorer: 9.38 - Database connection released successfully")
+            except Exception as release_error:
+                logger.error(
+                    f"EmbStorer: ERROR - Failed to release connection: {release_error}", exc_info=True)
+
+        # Force garbage collection to free memory
+        gc.collect()
+        logger.info("EmbStorer: 9.39 - Cleanup completed")

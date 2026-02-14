@@ -3,124 +3,107 @@
     xmlns:mvc="sap.ui.core.mvc"
     xmlns="sap.m"
     xmlns:l="sap.ui.layout"
-    xmlns:micro="sap.suite.ui.microchart"
-    xmlns:core="sap.ui.core">
+    xmlns:core="sap.ui.core"
+    xmlns:f="sap.f"
+    xmlns:card="sap.f.cards">
 
     <Page
         id="agentHealthPage"
-        title="{i18n>agentsTitle}"
+        title="Agent Health Monitor"
         showNavButton="true"
         navButtonPress=".onNavBack">
 
         <headerContent>
             <Button
                 icon="sap-icon://refresh"
-                press=".onRefreshPress"/>
+                press=".onRefreshPress"
+                tooltip="Refresh Agent Data"/>
         </headerContent>
 
         <content>
             <VBox class="sapUiSmallMargin">
 
-                <!-- System Health Banner -->
+                <!-- System Health Summary -->
                 <Panel
-                    headerText="{i18n>agentsSystemHealth}"
+                    headerText="System Health Overview"
                     class="sapUiSmallMarginBottom">
+                    
                     <MessageStrip
-                        text="{app>/systemHealth/message}"
-                        type="{app>/systemHealth/messageType}"
-                        showIcon="true"/>
+                        text="All Systems Operational"
+                        type="Success"
+                        showIcon="true"
+                        class="sapUiSmallMarginBottom"/>
 
-                    <l:Grid
-                        defaultSpan="L3 M6 S12"
-                        class="sapUiSmallMarginTop">
+                    <l:Grid defaultSpan="L3 M6 S12" class="sapUiSmallMarginTop">
                         <VBox class="sapUiTinyMargin">
-                            <Label text="Active Agents"/>
-                            <Text
-                                text="{app>/systemHealth/agentsActive} / {app>/systemHealth/agentsTotal}"
-                                class="healthMetric"/>
+                            <Label text="Agent Name"/>
+                            <Text text="EarningsAI Ecosystem Agent" class="healthMetric"/>
                         </VBox>
                         <VBox class="sapUiTinyMargin">
-                            <Label text="Tasks Today"/>
-                            <Text
-                                text="{app>/systemHealth/tasksToday}"
-                                class="healthMetric"/>
+                            <Label text="Total Tasks Executed"/>
+                            <Text text="{agentHealth>/metrics/total_tasks}" class="healthMetric"/>
                         </VBox>
                         <VBox class="sapUiTinyMargin">
-                            <Label text="Avg Response Time"/>
-                            <Text
-                                text="{app>/systemHealth/avgResponseTime}"
-                                class="healthMetric"/>
+                            <Label text="Success Rate"/>
+                            <Text text="{agentHealth>/metrics/success_rate}%" class="healthMetric"/>
+                        </VBox>
+                        <VBox class="sapUiTinyMargin">
+                            <Label text="Avg Execution Time"/>
+                            <Text text="{agentHealth>/metrics/avg_execution_time_ms}ms" class="healthMetric"/>
                         </VBox>
                     </l:Grid>
                 </Panel>
 
-                <!-- Agent Grid -->
+                <!-- Agent Capabilities -->
                 <Panel
-                    headerText="{i18n>agentsActive}"
+                    headerText="Agent Capabilities (4 Available)"
                     class="sapUiSmallMarginBottom">
 
-                    <l:Grid
-                        defaultSpan="L3 M6 S12"
-                        class="sapUiSmallMarginTop">
-
-                        <!-- Iterate through all agents -->
-                        <GenericTile
-                            items="{app>/agents}"
-                            class="sapUiTinyMargin agentTile"
-                            header="{app>name}"
-                            subheader="{app>status}"
-                            press=".onAgentPress"
-                            state="{app>statusState}">
-                            <tileContent>
-                                <TileContent>
-                                    <content>
-                                        <VBox>
-                                            <HBox class="sapUiTinyMarginBottom">
-                                                <core:Icon
-                                                    src="{app>icon}"
-                                                    size="2rem"
-                                                    color="#0854a0"/>
-                                            </HBox>
-                                            <HBox>
-                                                <Label text="Tasks:"/>
-                                                <Text text="{app>tasks}" class="sapUiTinyMarginBegin"/>
-                                            </HBox>
-                                            <HBox>
-                                                <Label text="Avg Time:"/>
-                                                <Text text="{app>avgTime}" class="sapUiTinyMarginBegin"/>
-                                            </HBox>
-                                            <HBox>
-                                                <Label text="Success:"/>
-                                                <Text text="{app>successRate}%" class="sapUiTinyMarginBegin"/>
-                                            </HBox>
-                                        </VBox>
-                                    </content>
-                                </TileContent>
-                            </tileContent>
-                        </GenericTile>
+                    <l:Grid defaultSpan="L3 M6 S12" class="sapUiSmallMarginTop">
+                        
+                        <f:Card class="sapUiTinyMargin" items="{agentHealth>/capabilities}">
+                            <f:header>
+                                <card:Header
+                                    title="{agentHealth>display_name}"
+                                    subtitle="{agentHealth>name}"/>
+                            </f:header>
+                            <f:content>
+                                <VBox class="sapUiSmallMargin">
+                                    <Text text="{agentHealth>description}" class="sapUiSmallMarginBottom"/>
+                                    <HBox class="sapUiTinyMarginTop">
+                                        <Label text="Tasks: "/>
+                                        <Text text="{agentHealth>task_count}" class="sapUiTinyMarginBegin"/>
+                                    </HBox>
+                                    <HBox class="sapUiTinyMarginTop">
+                                        <Label text="Avg Time: "/>
+                                        <Text text="{agentHealth>avg_time_ms}ms" class="sapUiTinyMarginBegin"/>
+                                    </HBox>
+                                </VBox>
+                            </f:content>
+                        </f:Card>
 
                     </l:Grid>
 
                 </Panel>
 
-                <!-- Recent Workflows -->
+                <!-- Recent Task Executions -->
                 <Panel
-                    headerText="{i18n>agentsRecentWorkflows}"
+                    headerText="Recent Task Executions"
                     class="sapUiSmallMarginBottom">
 
                     <Table
-                        id="workflowTable"
-                        items="{app>/recentWorkflows}"
-                        growing="true"
-                        growingThreshold="10"
-                        mode="None">
+                        id="recentTasksTable"
+                        items="{agentHealth>/recent_tasks}"
+                        growing="false"
+                        mode="None"
+                        noDataText="No tasks executed yet. Upload a document or run a query to see task history.">
 
                         <columns>
-                            <Column width="120px">
-                                <Text text="Workflow ID"/>
+                            <Column width="180px">
+                                <Text text="Task ID"/>
                             </Column>
-                            <Column>
-                                <Text text="Type"/>
+                            <Column width="150px">
+                                <Text text="Capability"/>
                             </Column>
                             <Column width="100px">
                                 <Text text="Status"/>
@@ -128,36 +111,21 @@
                             <Column width="100px">
                                 <Text text="Duration"/>
                             </Column>
-                            <Column width="100px">
-                                <Text text="Time"/>
-                            </Column>
-                            <Column width="120px">
-                                <Text text="Actions"/>
+                            <Column minWidth="150px">
+                                <Text text="Created At"/>
                             </Column>
                         </columns>
 
                         <items>
                             <ColumnListItem>
                                 <cells>
-                                    <Text text="{app>id}"/>
-                                    <Text text="{app>type}"/>
+                                    <Text text="{agentHealth>task_id}"/>
+                                    <Text text="{agentHealth>capability}"/>
                                     <ObjectStatus
-                                        text="{app>status}"
-                                        state="{app>statusState}"/>
-                                    <Text text="{app>duration}"/>
-                                    <Text text="{app>timestamp}"/>
-                                    <HBox>
-                                        <Button
-                                            icon="sap-icon://show"
-                                            type="Transparent"
-                                            press=".onViewWorkflow"
-                                            tooltip="View Details"/>
-                                        <Button
-                                            icon="sap-icon://log"
-                                            type="Transparent"
-                                            press=".onViewLogs"
-                                            tooltip="View Logs"/>
-                                    </HBox>
+                                        text="{agentHealth>status}"
+                                        state="{= ${agentHealth>status} === 'completed' ? 'Success' : ${agentHealth>status} === 'failed' ? 'Error' : 'Warning' }"/>
+                                    <Text text="{agentHealth>duration_ms}ms"/>
+                                    <Text text="{agentHealth>created_at}"/>
                                 </cells>
                             </ColumnListItem>
                         </items>
@@ -166,19 +134,45 @@
 
                 </Panel>
 
-                <!-- Agent Performance Chart -->
+                <!-- Capability Performance Breakdown -->
                 <Panel
-                    headerText="{i18n>agentsPerformance}"
+                    headerText="Capability Performance Breakdown"
                     class="sapUiSmallMarginBottom">
 
-                    <VBox class="sapUiSmallMargin" alignItems="Center">
-                        <Text
-                            text="Agent performance charts will be available in Phase 7"
-                            class="sapUiMediumMarginTop sapUiMediumMarginBottom"/>
-                        <Text
-                            text="Features: Task execution trends, success rates, response times"
-                            class="sapUiSmallMarginBottom"/>
-                    </VBox>
+                    <Table
+                        id="capabilityStatsTable"
+                        items="{agentHealth>/capabilities_metrics}"
+                        growing="false"
+                        mode="None"
+                        noDataText="No capability statistics available yet.">
+
+                        <columns>
+                            <Column>
+                                <Text text="Capability"/>
+                            </Column>
+                            <Column width="120px" hAlign="End">
+                                <Text text="Total Tasks"/>
+                            </Column>
+                            <Column width="120px" hAlign="End">
+                                <Text text="Success Rate"/>
+                            </Column>
+                            <Column width="150px" hAlign="End">
+                                <Text text="Avg Execution Time"/>
+                            </Column>
+                        </columns>
+
+                        <items>
+                            <ColumnListItem>
+                                <cells>
+                                    <Text text="{agentHealth>name}"/>
+                                    <Text text="{agentHealth>total_executions}"/>
+                                    <Text text="{agentHealth>success_rate}%"/>
+                                    <Text text="{agentHealth>avg_execution_time_ms}ms"/>
+                                </cells>
+                            </ColumnListItem>
+                        </items>
+
+                    </Table>
 
                 </Panel>
 

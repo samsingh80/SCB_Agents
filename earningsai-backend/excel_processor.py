@@ -15,14 +15,15 @@ import requests
 logger = get_logger()
 load_dotenv()
 
-#$$$ SOC: 28.05.25 -- Initialize AIC Credentials --- $$$#
+# $$$ SOC: 28.05.25 -- Initialize AIC Credentials --- $$$#
 logger.info("====> excel_processor.py -> AIC CREDENTIALS <====")
 
 # Load VCAP_SERVICES from environment
 vcap_services = os.environ.get("VCAP_SERVICES")
 
 # Extract destination service credentials
-destination_service_credentials = get_destination_service_credentials(vcap_services)
+destination_service_credentials = get_destination_service_credentials(
+    vcap_services)
 
 # Generate OAuth token for destination service
 try:
@@ -34,11 +35,12 @@ try:
 except requests.exceptions.HTTPError as e:
     # Handle HTTP 500 error for invalid client secret
     if e.response is not None and e.response.status_code == 500:
-        raise Exception("HTTP 500: Check if the client secret is correct.") from e
+        raise Exception(
+            "HTTP 500: Check if the client secret is correct.") from e
     else:
         raise
 
-#-------------------------------- READ AIC Configuration -------------------------------------
+# -------------------------------- READ AIC Configuration -------------------------------------
 
 # variables for AIC credentials
 global AIC_CREDENTIALS
@@ -55,7 +57,8 @@ aicore_details = fetch_destination_details(
 AIC_CREDENTIALS = extract_aicore_credentials(aicore_details)
 logger.info("excel_processor -> AIC Credential", AIC_CREDENTIALS)
 
-#$$$ EOC: 28.05.25 -- Initialize AIC Credentials --- $$$#
+# $$$ EOC: 28.05.25 -- Initialize AIC Credentials --- $$$#
+
 
 def clean_text(text):
     """Clean OCR artifacts and normalize text."""
@@ -65,6 +68,7 @@ def clean_text(text):
     text = re.sub(r"excape", "except", text, flags=re.IGNORECASE)
     text = re.sub(r"\s+", " ", text).strip()  # Normalize whitespace
     return text
+
 
 def process_single_excel(file_path, filename):
     """Process a single Excel file and extract text."""
@@ -76,7 +80,8 @@ def process_single_excel(file_path, filename):
             ws = wb[sheet_name]
             text_content = ""
             for row in ws.rows:
-                row_text = " ".join([str(cell.value or "").strip() for cell in row if cell.value is not None])
+                row_text = " ".join([str(cell.value or "").strip()
+                                    for cell in row if cell.value is not None])
                 if row_text:
                     text_content += row_text + "\n"
             if text_content:
@@ -85,10 +90,12 @@ def process_single_excel(file_path, filename):
                     "sheet": sheet_name,
                     "type": "excel"
                 }
-                excel_docs.append(Document(page_content=clean_text(text_content.strip()), metadata=metadata))
+                excel_docs.append(Document(page_content=clean_text(
+                    text_content.strip()), metadata=metadata))
     except Exception as e:
         logger.info(f"Error processing {filename}: {e}")
     return excel_docs
+
 
 def save_extracted_data(excel_docs: list[Document], output_dir: str):
     """Save extracted Excel data as a text file."""
@@ -101,6 +108,7 @@ def save_extracted_data(excel_docs: list[Document], output_dir: str):
             f.write("-" * 80 + "\n")
     logger.info(f"Saved extracted Excel data to {txt_path}")
 
+
 def create_embeddings(docs, model_name=EMBEDDING_MODEL, batch_size=400):
     """Generate embeddings for document chunks in batches."""
     if not docs:
@@ -110,6 +118,7 @@ def create_embeddings(docs, model_name=EMBEDDING_MODEL, batch_size=400):
     try:
         ### SOC: Initialize Embedding Models ###
         from gen_ai_hub.proxy import GenAIHubProxyClient
+        from gen_ai_hub.proxy.native.openai import OpenAI
         logger.info("Excel Processor: AIC, {AIC_CREDENTIALS}")
 
         proxy_client = GenAIHubProxyClient(
@@ -120,23 +129,32 @@ def create_embeddings(docs, model_name=EMBEDDING_MODEL, batch_size=400):
             resource_group=AIC_CREDENTIALS['resource_group']
         )
 
-        # Use model_name with proxy_client
-        from env_config import EMBEDDING_MODEL
-        embedding_model = init_embedding_model(model_name=EMBEDDING_MODEL, proxy_client=proxy_client)
+        # v1.0.153: Use direct OpenAI client to support dimensions parameter
+        openai_client = OpenAI(proxy_client=proxy_client)
         ### EOC: Initialize Embedding Models ###
 
-        logger.info(f"Embedding model initialized: {embedding_model}")
+        logger.info(
+            f"OpenAI client initialized for {model_name} with dimensions=768")
         results = []
         for i in range(0, len(docs), batch_size):
             batch = docs[i:i + batch_size]
             batch_texts = [doc.page_content for doc in batch]
             if not batch_texts or any(not isinstance(text, str) for text in batch_texts):
-                logger.info(f"Invalid batch content at index {i}: {batch_texts[:50]}")
+                logger.info(
+                    f"Invalid batch content at index {i}: {batch_texts[:50]}")
                 return [], 1
-            logger.info(f"Processing batch {i//batch_size + 1}, size: {len(batch_texts)}, Sample: {batch_texts[0][:50]}")
-            embeddings = embedding_model.embed_documents(batch_texts)
+            logger.info(
+                f"Processing batch {i//batch_size + 1}, size: {len(batch_texts)}, Sample: {batch_texts[0][:50]}")
+            # v1.0.153: Use direct API call with dimensions=768 to match Ollama
+            response = openai_client.embeddings.create(
+                input=batch_texts,
+                model=model_name,
+                dimensions=768
+            )
+            embeddings = [item.embedding for item in response.data]
             if not embeddings or len(embeddings) != len(batch_texts):
-                logger.info(f"Embedding mismatch: {len(embeddings)} embeddings for {len(batch_texts)} texts")
+                logger.info(
+                    f"Embedding mismatch: {len(embeddings)} embeddings for {len(batch_texts)} texts")
                 return [], 1
             results.extend(zip(batch, embeddings))
             logger.info(f"Batch {i//batch_size + 1} completed")
@@ -148,10 +166,12 @@ def create_embeddings(docs, model_name=EMBEDDING_MODEL, batch_size=400):
         logger.info(f"Embedding error: {str(e)}", exc_info=True)
         return [], 1
 
+
 def process_excel(excel_dir):
     """Extract text from irregular Excel files, returning chunks."""
     logger.info(f"Processing Excel files in: {excel_dir}")
-    excel_files = [f for f in os.listdir(excel_dir) if f.lower().endswith(('.xlsx', '.xls'))]
+    excel_files = [f for f in os.listdir(
+        excel_dir) if f.lower().endswith(('.xlsx', '.xls'))]
     if not excel_files:
         logger.warning(f"No Excel files found in {excel_dir}")
         return []
@@ -163,19 +183,22 @@ def process_excel(excel_dir):
         return process_single_excel(file_path, filename)
 
     # Use ThreadPoolExecutor for parallel processing
-    with ThreadPoolExecutor(max_workers=4) as executor:  # Adjust max_workers as needed
-        futures = [executor.submit(process_single_file, filename) for filename in excel_files]
+    # Adjust max_workers as needed
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(process_single_file, filename)
+                   for filename in excel_files]
         for future in futures:
             try:
                 all_excel_docs.extend(future.result())
             except Exception as e:
-                logger.info(f"Error processing an Excel file: {e}", exc_info=True)
+                logger.info(
+                    f"Error processing an Excel file: {e}", exc_info=True)
 
     if not all_excel_docs:
         logger.warning(f"No content extracted from Excel files in {excel_dir}")
         return []
     # Save extracted data as text file
-    #save_extracted_data(all_excel_docs, excel_dir)
+    # save_extracted_data(all_excel_docs, excel_dir)
     # Split into chunks
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=10000,
@@ -189,13 +212,15 @@ def process_excel(excel_dir):
     logger.info(f"Processed {len(chunks)} chunks from Excel files")
     return chunks
 
+
 def process_all_excel(excel_dir, model=EMBEDDING_MODEL):
     """Process all Excel files in a directory and generate embeddings."""
     if not os.path.exists(excel_dir):
         logger.info(f"Excel directory not found: {excel_dir}")
         print(f"Excel directory not found: {excel_dir}")
         return []
-    excel_files = [f for f in os.listdir(excel_dir) if f.lower().endswith(('.xlsx', '.xls'))]
+    excel_files = [f for f in os.listdir(
+        excel_dir) if f.lower().endswith(('.xlsx', '.xls'))]
     print(f"Found {len(excel_files)} Excel files")
     if not excel_files:
         print(f"No Excel files in {excel_dir}")

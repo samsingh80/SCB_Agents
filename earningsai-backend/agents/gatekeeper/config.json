@@ -1,0 +1,145 @@
+{
+  "agent": {
+    "id": "gatekeeper-agent",
+    "name": "GateKeeper Agent",
+    "version": "1.0.0",
+    "description": "Document validation and compliance gateway with permissive mode",
+    "port": 5001,
+    "host": "0.0.0.0"
+  },
+  "validation": {
+    "mode": "permissive",
+    "description": "Permissive mode: Approve unless clearly copyrighted",
+    "defaults": {
+      "unknown_copyright": "APPROVED",
+      "no_copyright": "APPROVED",
+      "public_domain": "APPROVED",
+      "open_source": "APPROVED",
+      "clear_copyright": "NEEDS_REVIEW"
+    }
+  },
+  "patterns": {
+    "internal_markers": [
+      "internal use only",
+      "confidential",
+      "proprietary",
+      "restricted",
+      "for internal distribution",
+      "not for external use"
+    ],
+    "copyright_indicators": [
+      "©",
+      "copyright",
+      "all rights reserved",
+      "copyrighted material",
+      "(c)"
+    ],
+    "open_source_licenses": [
+      "MIT License",
+      "Apache License",
+      "GPL",
+      "BSD License",
+      "Creative Commons",
+      "CC0",
+      "Public Domain"
+    ],
+    "restrictive_markers": [
+      "do not distribute",
+      "privileged and confidential",
+      "attorney-client privilege",
+      "trade secret"
+    ]
+  },
+  "user_prompts": {
+    "enabled": true,
+    "options": {
+      "needs_review": [
+        {
+          "value": "approve_anyway",
+          "label": "Approve Anyway",
+          "description": "Process with AI Core despite copyright (user accepts risk)"
+        },
+        {
+          "value": "local_processing",
+          "label": "Use Local Model",
+          "description": "Process with local Ollama model (safer for copyrighted content)"
+        },
+        {
+          "value": "reject",
+          "label": "Reject Document",
+          "description": "Do not process this document"
+        }
+      ],
+      "error": [
+        {
+          "value": "retry",
+          "label": "Retry Validation",
+          "description": "Try validation again"
+        },
+        {
+          "value": "proceed_anyway",
+          "label": "Proceed Anyway",
+          "description": "Skip validation and process document"
+        },
+        {
+          "value": "cancel",
+          "label": "Cancel",
+          "description": "Cancel document processing"
+        }
+      ]
+    }
+  },
+  "overrides": {
+    "enabled": true,
+    "require_reason": true,
+    "log_all_overrides": true,
+    "allowed_choices": [
+      "approve_anyway",
+      "approve",
+      "reject",
+      "local_processing"
+    ]
+  },
+  "cache": {
+    "enabled": true,
+    "ttl_hours": 24,
+    "by_file_hash": true,
+    "description": "Cache validation decisions for 24 hours based on file hash"
+  },
+  "existing_documents": {
+    "revalidate": false,
+    "description": "Do not re-validate documents already in system"
+  },
+  "confidence_thresholds": {
+    "high": 0.85,
+    "medium": 0.70,
+    "low": 0.50,
+    "description": "Confidence score thresholds for decision quality"
+  },
+  "embedding_routing": {
+    "approved": "ai_core",
+    "rejected": "local_model",
+    "needs_review": "wait_for_user",
+    "description": "Routing logic for embedding generation based on validation result"
+  },
+  "logging": {
+    "level": "INFO",
+    "log_all_decisions": true,
+    "log_user_overrides": true,
+    "log_pattern_detections": true
+  },
+  "hana_integration": {
+    "store_metadata": true,
+    "table": "DUBLIN_CORE_METADATA",
+    "schema": "EARNINGSAI_ECOSYSTEM",
+    "store_decisions": true,
+    "store_overrides": true
+  },
+  "a2a": {
+    "enabled": true,
+    "endpoint": "/agents/gatekeeper/a2a",
+    "registry_url": null,
+    "auto_register": true,
+    "health_check_interval_seconds": 60
+  }
+}

@@ -13,15 +13,15 @@ from gen_ai_hub.orchestration.models.content_filtering import ContentFiltering, 
 from gen_ai_hub.orchestration.exceptions import OrchestrationError
 from logger_setup import get_logger
 from typing import Optional, List, Dict
-from destination_srv import get_destination_service_credentials, generate_token, fetch_destination_details,extract_aicore_credentials
-#from db_connection import ORCHESTRATION_SERVICE_URL
-from tik_tokener import count_tokens, print_token_summary # TikTokener for token counting
+from destination_srv import get_destination_service_credentials, generate_token, fetch_destination_details, extract_aicore_credentials
+# from db_connection import ORCHESTRATION_SERVICE_URL
+# TikTokener for token counting
+from tik_tokener import count_tokens, print_token_summary
 from contextvars import ContextVar, Token
 
 
-
 # Load environment variables
-#load_dotenv()
+# load_dotenv()
 
 # Setup logger
 logger = get_logger()
@@ -33,13 +33,15 @@ ORCHESTRATION_SERVICE_URL = None
 _aic_initialized = False
 _aic_init_error = None
 
+
 def _initialize_ai_core():
     """Lazy initialization of AI Core service - only called when actually needed."""
     global AIC_CREDENTIALS, ORCHESTRATION_SERVICE, ORCHESTRATION_SERVICE_URL, _aic_initialized, _aic_init_error
 
     if _aic_initialized:
         if _aic_init_error:
-            raise Exception(f"AI Core initialization previously failed: {_aic_init_error}")
+            raise Exception(
+                f"AI Core initialization previously failed: {_aic_init_error}")
         return
 
     try:
@@ -49,19 +51,22 @@ def _initialize_ai_core():
         vcap_services = os.environ.get("VCAP_SERVICES")
 
         # Extract destination service credentials
-        destination_service_credentials = get_destination_service_credentials(vcap_services)
+        destination_service_credentials = get_destination_service_credentials(
+            vcap_services)
         logger.info(f"Destination Service Credentials obtained")
 
         # Generate OAuth token for destination service
         try:
             oauth_token = generate_token(
-                uri=destination_service_credentials['dest_auth_url'] + "/oauth/token",
+                uri=destination_service_credentials['dest_auth_url'] +
+                "/oauth/token",
                 client_id=destination_service_credentials['clientid'],
                 client_secret=destination_service_credentials['clientsecret']
             )
         except requests.exceptions.HTTPError as e:
             if e.response is not None and e.response.status_code == 500:
-                raise Exception("HTTP 500: Check if the client secret is correct.") from e
+                raise Exception(
+                    "HTTP 500: Check if the client secret is correct.") from e
             else:
                 raise
 
@@ -82,14 +87,15 @@ def _initialize_ai_core():
         from gen_ai_hub.proxy import GenAIHubProxyClient
         logger.info("Orchestration URL : initialization")
         proxy_client = GenAIHubProxyClient(
-            base_url = AIC_CREDENTIALS['aic_base_url'],
-            auth_url = AIC_CREDENTIALS['aic_auth_url'],
-            client_id = AIC_CREDENTIALS['clientid'],
-            client_secret = AIC_CREDENTIALS['clientsecret'],
-            resource_group = AIC_CREDENTIALS['resource_group']
+            base_url=AIC_CREDENTIALS['aic_base_url'],
+            auth_url=AIC_CREDENTIALS['aic_auth_url'],
+            client_id=AIC_CREDENTIALS['clientid'],
+            client_secret=AIC_CREDENTIALS['clientsecret'],
+            resource_group=AIC_CREDENTIALS['resource_group']
         )
         ORCHESTRATION_SERVICE_URL = AIC_CREDENTIALS['ORCHESTRATION_SERVICE_URL']
-        ORCHESTRATION_SERVICE = OrchestrationService(api_url=ORCHESTRATION_SERVICE_URL, proxy_client=proxy_client)
+        ORCHESTRATION_SERVICE = OrchestrationService(
+            api_url=ORCHESTRATION_SERVICE_URL, proxy_client=proxy_client)
 
         logger.info(f"AI Core initialized successfully")
         _aic_initialized = True
@@ -104,34 +110,45 @@ def _initialize_ai_core():
 # Define Azure Content Filter thresholds
 # CONTENT_FILTER = AzureContentFilter(hate=2, sexual=4, self_harm=0, violence=4)
 # Define Azure Content Filter thresholds
-CONTENT_FILTER = AzureContentFilter(hate=0, sexual=0, self_harm=0, violence=0, PromptShield=True)
-azure_filter = AzureContentFilter(hate=0, sexual=0, self_harm=0, violence=0, PromptShield=True)
+# PromptShield disabled to avoid false positives on legitimate business queries
+CONTENT_FILTER = AzureContentFilter(
+    hate=0, sexual=0, self_harm=0, violence=0, PromptShield=False)
+azure_filter = AzureContentFilter(
+    hate=0, sexual=0, self_harm=0, violence=0, PromptShield=False)
 
-llama_filter = LlamaGuard38bFilter(violent_crimes = True)
+llama_filter = LlamaGuard38bFilter(violent_crimes=True)
 
 
 # Model configuration
+# v1.0.143: Reduced max_tokens from 200000 to 32768 to prevent memory exhaustion and timeouts
+# Previous value (200000) was causing:
+# - Worker OOM kills (SIGKILL)
+# - 504 Gateway Timeouts (LLM calls taking >180s)
+# - High memory usage in Gunicorn workers
 MODEL_CONFIG = LLM(
     name="anthropic--claude-3.5-sonnet",
     parameters={
         'temperature': 0.5,
-        'max_tokens': 200000,   #200000 65536
+        'max_tokens': 32768,  # Reduced from 200000 to prevent OOM/timeout
         'top_p': 0.9
     }
 )
 
 
+# ---------------------- Changes By - Neel ----------------------------------------
+_EXCEL_PROMPT_MODE: ContextVar[bool] = ContextVar(
+    "_EXCEL_PROMPT_MODE", default=False)
 
-#---------------------- Changes By - Neel ----------------------------------------
-_EXCEL_PROMPT_MODE: ContextVar[bool] = ContextVar("_EXCEL_PROMPT_MODE", default=False)
 
 def enable_excel_prompt_mode() -> Token[bool]:
     """Enable excel mode for current context and return the reset token."""
     return _EXCEL_PROMPT_MODE.set(True)
 
+
 def reset_excel_prompt_mode(token: Token[bool]) -> None:
     """Reset to the state prior to enable_excel_prompt_mode()."""
     _EXCEL_PROMPT_MODE.reset(token)
+
 
 def is_excel_prompt_mode() -> bool:
     return _EXCEL_PROMPT_MODE.get()
@@ -141,19 +158,19 @@ def is_excel_prompt_mode() -> bool:
 #     try:
 #         if ORCHESTRATION_SERVICE is None:
 #             raise ValueError("OrchestrationService not initialized")
-        
+
 #         template = Template(messages=[UserMessage("{{ ?extraction_prompt }}")])
 #         config = OrchestrationConfig(template=template, llm=MODEL_CONFIG)
 #         config.input_filter = CONTENT_FILTER
 #         config.output_filter = CONTENT_FILTER
 
-        
+
 #         logger.debug(f"Running {error_context} with prompt: {prompt[:100]}...")
 #         response = ORCHESTRATION_SERVICE.run(
 #             config=config,
 #             template_values=[TemplateValue("extraction_prompt", prompt)]
 #         )
-        
+
 #         result = response.orchestration_result.choices[0].message.content
 #         logger.debug(f"Completed {error_context} with result: {result[:100]}...")
 
@@ -171,7 +188,7 @@ def is_excel_prompt_mode() -> bool:
 #             })
 #     # --- Token counting ---
 #         return result
-        
+
 #     except Exception as e:
 #         logger.info(f"Error in {error_context}: {str(e)}", exc_info=True)
 #         raise Exception(f"Error in {error_context}: {str(e)}")
@@ -186,40 +203,42 @@ def run_orchestration(prompt, error_context="orchestration"):
         if ORCHESTRATION_SERVICE is None:
             raise ValueError("OrchestrationService not initialized")
 
-
         template = Template(messages=[UserMessage("{{ ?extraction_prompt }}")])
         filter_module = ContentFiltering(
             input_filtering=InputFiltering(filters=[CONTENT_FILTER])
             # output_filtering=OutputFiltering(filters=[CONTENT_FILTER])
         )
-        config = OrchestrationConfig(template=template, llm=MODEL_CONFIG, filtering=filter_module)
+        config = OrchestrationConfig(
+            template=template, llm=MODEL_CONFIG, filtering=filter_module)
         # config = OrchestrationConfig(template=template, llm=MODEL_CONFIG)
         # config.input_filter = CONTENT_FILTER
         # config.output_filter = CONTENT_FILTER
-        
+
         logger.info(f"Running {error_context} with prompt: {prompt[:100]}...")
         # logger.info(f"Running {error_context} with prompt: {prompt}...")
         response = ORCHESTRATION_SERVICE.run(
             config=config,
             template_values=[TemplateValue("extraction_prompt", prompt)]
         )
-        
+
         result = response.orchestration_result.choices[0].message.content
-        logger.info(f"Completed {error_context} with result: {result[:100]}...")
+        logger.info(
+            f"Completed {error_context} with result: {result[:100]}...")
         # logger.info(f"Completed {error_context} with result: {result}...")
 
     # --- Token counting ---
         input_tokens = count_tokens(prompt)
         output_tokens = count_tokens(result)
         total_tokens = input_tokens + output_tokens
-        logger.info(f"Token usage for {error_context}: input={input_tokens}, output={output_tokens}, total={total_tokens}")
+        logger.info(
+            f"Token usage for {error_context}: input={input_tokens}, output={output_tokens}, total={total_tokens}")
 
         print_token_summary({
-            #"result": result,
+            # "result": result,
             "input_tokens": count_tokens(prompt),
             "output_tokens": count_tokens(result),
             "total_tokens": count_tokens(prompt) + count_tokens(result)
-            })
+        })
     # --- Token counting ---
         return result
     # except OrchestrationError as e:
@@ -233,19 +252,23 @@ def execute_coda_analysis(coda_prompt):
     """Execute CODA analysis."""
     return run_orchestration(coda_prompt, error_context="CODA analysis")
 
+
 def extract_data_requirements(coda_result):
     """Extract data requirements from CODA analysis."""
     prompt = f"<prompt> extract the data requirements portion of the following text </prompt> <text> {coda_result} </text>"
     return run_orchestration(prompt, error_context="data requirements extraction")
 
+
 def execute_final_analysis(final_prompt):
     """Execute final analysis."""
     return run_orchestration(final_prompt, error_context="final analysis")
+
 
 def extract_analysis_steps(coda_result):
     """Extract analysis steps from CODA analysis."""
     prompt = f"<prompt> extract STRICTLY the required analysis and data requirements portion of the following text </prompt> <text> {coda_result} </text>"
     return run_orchestration(prompt, error_context="analysis steps extraction")
+
 
 def extract_topics(transcript_text: str) -> str:
     """Extract top 5 topics with weights and keywords in HTML format."""
@@ -275,6 +298,7 @@ def extract_topics(transcript_text: str) -> str:
     </prompt> <text> {transcript_text} </text>"""
     return run_orchestration(prompt, error_context="data topic extraction")
 
+
 def data_formatter(final_result: str, excel_final_result: str, Image_Result: Optional[List[Dict[str, str]]] = None) -> str:
     """
     When not in excel mode:
@@ -301,7 +325,6 @@ def data_formatter(final_result: str, excel_final_result: str, Image_Result: Opt
         <excel_section>{excel_final_result}</excel_section>"""
         return run_orchestration(prompt, error_context="excel executive summary (HTML bullets)")
 
-
     # ------------------ NORMAL CHAT BEHAVIOR (unchanged) ------------------
     """Format final response as HTML with executive summary, main content, stock analysis, and Excel data."""
     stock_section = ""
@@ -324,5 +347,5 @@ def data_formatter(final_result: str, excel_final_result: str, Image_Result: Opt
     Keep all quotes unchanged and do not summarize or alter the content beyond formatting. 
     Output only the formatted HTML content, STRICTLY excluding any introductory text such as 'Here is an HTML-formatted summary ', 'Here is the formatted content..' or 'Here is my analysis of..' or 'Here is an HTML-formatted..'. 
     Consolidate the results and exclude CODA Analysis. 
-    </prompt> <text> {final_result} </text> <stock_section> {stock_section} </stock_section> <excel_section> {excel_final_result} </excel_section>"""   
+    </prompt> <text> {final_result} </text> <stock_section> {stock_section} </stock_section> <excel_section> {excel_final_result} </excel_section>"""
     return run_orchestration(prompt, error_context="data formatting")

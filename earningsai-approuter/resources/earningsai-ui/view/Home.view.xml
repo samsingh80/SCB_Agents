@@ -16,9 +16,16 @@
                     <Button
                         icon="sap-icon://menu2"
                         press=".onMenuPress"/>
-                    <Title text="{i18n>appTitle}"/>
+                    <Title text="Document Analysis Agent"/>
                 </contentLeft>
                 <contentRight>
+                    <!-- Joule AI Assistant Button -->
+                    <Button
+                        id="jouleButton"
+                        icon="sap-icon://BusinessSuiteInAppSymbols/icon-ai"
+                        tooltip="Ask Joule AI Assistant"
+                        press=".onJoulePress"
+                        type="Transparent"/>
                     <Button
                         icon="sap-icon://bell"
                         press=".onNotificationsPress"/>
@@ -33,24 +40,11 @@
         <content>
             <VBox class="sapUiMediumMargin">
 
-                <!-- Welcome Header -->
-                <VBox class="sapUiSmallMarginBottom">
-                    <Title
-                        text="{i18n>homeTitle}"
-                        level="H2"
-                        class="sapUiSmallMarginBottom"/>
-                    <Text
-                        text="{i18n>homeSubtitle}"
-                        class="sapUiTinyMarginBottom"/>
-                </VBox>
-
-                <!-- System Status Banner -->
-                <MessageStrip
-                    text="{app>/systemHealth/message}"
-                    type="{app>/systemHealth/messageType}"
-                    showIcon="true"
-                    class="sapUiSmallMarginBottom">
-                </MessageStrip>
+                <!-- Page Title -->
+                <Title
+                    text="Document Analysis Agent"
+                    level="H2"
+                    class="sapUiSmallMarginBottom"/>
 
                 <!-- Main Tiles -->
                 <l:Grid
@@ -72,20 +66,6 @@
                         </tileContent>
                     </GenericTile>
 
-                    <!-- Upload Tile -->
-                    <GenericTile
-                        class="sapUiTinyMargin tilePointer"
-                        header="{i18n>tileUploadTitle}"
-                        subheader="{i18n>tileUploadSubtitle}"
-                        press=".onNavigateToUpload">
-                        <tileContent>
-                            <TileContent>
-                                <content>
-                                    <ImageContent src="sap-icon://upload"/>
-                                </content>
-                            </TileContent>
-                        </tileContent>
-                    </GenericTile>
 
                     <!-- Documents Tile -->
                     <GenericTile
@@ -102,16 +82,17 @@
                         </tileContent>
                     </GenericTile>
 
-                    <!-- Agents Tile -->
+
+                    <!-- Agent Directory Tile -->
                     <GenericTile
                         class="sapUiTinyMargin tilePointer"
-                        header="{i18n>tileAgentsTitle}"
-                        subheader="{i18n>tileAgentsSubtitle}"
-                        press=".onNavigateToAgents">
+                        header="Agent Directory"
+                        subheader="Browse All Registered Agents"
+                        press=".onNavigateToAgentDirectory">
                         <tileContent>
                             <TileContent>
                                 <content>
-                                    <ImageContent src="sap-icon://customer"/>
+                                    <ImageContent src="sap-icon://group"/>
                                 </content>
                             </TileContent>
                         </tileContent>
@@ -123,7 +104,9 @@
                 <VBox class="sapUiMediumMarginTop">
                     <Title text="Quick Stats" level="H3" class="sapUiSmallMarginBottom"/>
 
-                    <l:Grid defaultSpan="L3 M6 S12">
+                    <l:Grid
+                        defaultSpan="L3 M6 S12"
+                        class="sapUiSmallMarginTop">
                         <GenericTile
                             class="sapUiTinyMargin tilePointer"
                             header="Documents Uploaded"
@@ -149,7 +132,7 @@
                                 <TileContent footer="Running">
                                     <content>
                                         <NumericContent
-                                            value="{app>/systemHealth/agentsActive}"
+                                            value="{app>/dashboardStats/activeAgents}"
                                             valueColor="Good"
                                             icon="sap-icon://activate"/>
                                     </content>
@@ -166,28 +149,13 @@
                                 <TileContent footer="Processed">
                                     <content>
                                         <NumericContent
-                                            value="{app>/systemHealth/tasksToday}"
+                                            value="{app>/dashboardStats/tasksToday}"
                                             icon="sap-icon://task"/>
                                     </content>
                                 </TileContent>
                             </tileContent>
                         </GenericTile>
 
-                        <GenericTile
-                            class="sapUiTinyMargin tilePointer"
-                            header="Avg Response Time"
-                            frameType="TwoByOne"
-                            press=".onNavigateToAgents">
-                            <tileContent>
-                                <TileContent footer="Performance">
-                                    <content>
-                                        <NumericContent
-                                            value="{app>/systemHealth/avgResponseTime}"
-                                            icon="sap-icon://lateness"/>
-                                    </content>
-                                </TileContent>
-                            </tileContent>
-                        </GenericTile>
                     </l:Grid>
                 </VBox>
 

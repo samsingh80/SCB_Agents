@@ -1,7 +1,7 @@
 _schema-version: '3.3.0'
 ID: earningsai-platform
-version: 1.0.15
-description: "Agentic AI Earnings Analysis Platform"
+version: 1.0.176
+description: "SAP Joule A2A: Fixed format_success_response signature to accept content_items and context_data"
 provider: "SCB"
 
 parameters:
@@ -15,23 +15,40 @@ modules:
     path: earningsai-backend
     parameters:
       instances: 1
-      memory: 6G
+      memory: 12G
       disk-quota: 10G
       buildpack: python_buildpack
-      command: python -m gunicorn server:app --bind 0.0.0.0:$PORT --workers 1 --timeout 600
     properties:
       FLASK_ENV: production
       FLASK_APP: server.py
+      # A2A Protocol Configuration
+      A2A_REGISTRY_TYPE: private
+      A2A_REGISTRY_URL: ~{a2a-registry-url/url}
+      # Ollama Configuration (AI Core-hosted Ollama)
+      OLLAMA_DEPLOYMENT_URL: "https://api.ai.prod.us-east-1.aws.ml.hana.ondemand.com/v2/inference/deployments/d7a485ed111f48c2"
+      OLLAMA_AUTH_URL: "https://development-40qq74qu.authentication.us10.hana.ondemand.com/oauth/token"
+      OLLAMA_CLIENT_ID: "sb-1b96193e-7ab9-40af-af9f-b5c038c2bd18!b111507|aicore!b164"
+      OLLAMA_CLIENT_SECRET: "23f9345d-c63f-44e9-bb64-78a7fd8dc4b5$m_u8QjzvUCr_UzVQaLoK84J5EJzwV2oILM5R54mMHfw="
+      OLLAMA_RESOURCE_GROUP: "default"
+      # Embedding Router Configuration
+      PREFERRED_EMBEDDING_PROVIDER: "AI_CORE_LARGE"
+      ENABLE_EMBEDDING_FALLBACK: "true"
     requires:
       - name: earningsai-uaa
       - name: earningsai-hana
       - name: earningsai-destination-srv
       - name: earningsai-logs
       - name: earningsai-aicore
+      - name: a2a-registry-url
+        parameters:
+          optional: true
     provides:
       - name: backend-url
         properties:
           url: "${default-url}"
+      - name: a2a-registry-url
+        properties:
+          url: "${default-url}/registry"
     build-parameters:
       builder: custom
       build-result: .
@@ -148,7 +165,7 @@ resources:
                 Type: HTTP
                 ProxyType: Internet
                 Authentication: NoAuthentication
-                Timeout: 180000
+                Timeout: 600000
                 HTML5.ForwardAuthToken: true
                 HTML5.DynamicDestination: true
     requires:

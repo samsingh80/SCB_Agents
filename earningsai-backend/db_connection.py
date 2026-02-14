@@ -1,3 +1,5 @@
+import atexit
+from destination_srv import get_destination_service_credentials, generate_token, fetch_destination_details, extract_hana_credentials, extract_aicore_credentials
 import os
 import json
 import threading
@@ -9,34 +11,36 @@ from gen_ai_hub.proxy.langchain.init_models import init_embedding_model
 from logger_setup import get_logger
 from dotenv import load_dotenv
 from env_config import TABLE_NAMES, EMBEDDING_MODEL, EMBEDDING_DEPLOYMENT_ID
-#from server import GV_AIC_CREDENTIALS
+# from server import GV_AIC_CREDENTIALS
 import hashlib
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
-#from server import GV_AIC_CREDENTIALS
+# from server import GV_AIC_CREDENTIALS
 
 # Load environment variables from .env file
-#load_dotenv()
+# load_dotenv()
 logger = get_logger()  # Initialize logger for this module
 
 # Global variable for HANA DB configuration (dictionary)
 HANA_CREDENTIALS = None  # Will hold the full credentials dict
 
-#ORCHESTRATION_SERVICE_URL = os.environ.get('ORCHESTRATION_SERVICE_URL')   
+# ORCHESTRATION_SERVICE_URL = os.environ.get('ORCHESTRATION_SERVICE_URL')
 
 # --- HANA CREDENTIALS FROM DESTINATION SERVICES ---
-from destination_srv import get_destination_service_credentials, generate_token, fetch_destination_details, extract_hana_credentials, extract_aicore_credentials
 
 # Load VCAP_SERVICES from environment (Cloud Foundry service bindings)
 vcap_services = os.environ.get("VCAP_SERVICES")
-logger.info("===>DB_Connections => GET HANA CREDENTIALS FROM DESTINATION SERVICES<===")
+logger.info(
+    "===>DB_Connections => GET HANA CREDENTIALS FROM DESTINATION SERVICES<===")
 
 # Extract destination service credentials from VCAP_SERVICES
 # This will provide the auth URL, client ID/secret, and base URL for destination service
 
 # Parse destination service credentials
-destination_service_credentials = get_destination_service_credentials(vcap_services)
-logger.info(f"Destination Service Credentials: {destination_service_credentials}")
+destination_service_credentials = get_destination_service_credentials(
+    vcap_services)
+logger.info(
+    f"Destination Service Credentials: {destination_service_credentials}")
 
 # Generate OAuth token for destination service using client credentials
 try:
@@ -56,30 +60,35 @@ HANA_CREDENTIALS = None
 if oauth_token:
     try:
         dest_HDB = 'EARNINGS_HDB'
-        logger.info(f"Attempting to fetch HANA credentials from destination: {dest_HDB}")
-        
+        logger.info(
+            f"Attempting to fetch HANA credentials from destination: {dest_HDB}")
+
         hana_dest_details = fetch_destination_details(
             uri=destination_service_credentials['dest_base_url'],
             name=dest_HDB,
             token=oauth_token
         )
-        
+
         HANA_CREDENTIALS = extract_hana_credentials(hana_dest_details)
-        
+
         if HANA_CREDENTIALS and HANA_CREDENTIALS.get('address'):
-            logger.info(f"✅ HANA credentials loaded from DESTINATION '{dest_HDB}': host={HANA_CREDENTIALS.get('address')}, schema={HANA_CREDENTIALS.get('schema')}")
+            logger.info(
+                f"✅ HANA credentials loaded from DESTINATION '{dest_HDB}': host={HANA_CREDENTIALS.get('address')}, schema={HANA_CREDENTIALS.get('schema')}")
         else:
-            logger.error(f"❌ Destination '{dest_HDB}' exists but credentials are incomplete")
+            logger.error(
+                f"❌ Destination '{dest_HDB}' exists but credentials are incomplete")
             HANA_CREDENTIALS = None
-            
+
     except Exception as e:
-        logger.error(f"❌ Failed to fetch credentials from destination EARNINGS_HDB: {str(e)}")
+        logger.error(
+            f"❌ Failed to fetch credentials from destination EARNINGS_HDB: {str(e)}")
         HANA_CREDENTIALS = None
 else:
     logger.error("❌ No OAuth token available for destination service")
 
 if not HANA_CREDENTIALS:
-    logger.error("❌ HANA credentials not available - database connection will fail")
+    logger.error(
+        "❌ HANA credentials not available - database connection will fail")
 
 # Get AI Core credentials from Destination Service (same pattern as scripts/embedding_storer.py)
 AIC_CREDENTIALS_FROM_DEST = None
@@ -92,12 +101,16 @@ if oauth_token:
             oauth_token
         )
         AIC_CREDENTIALS_FROM_DEST = extract_aicore_credentials(aicore_details)
-        logger.info(f"AI Core credentials loaded from Destination Service EARNINGS_AIC: base_url={AIC_CREDENTIALS_FROM_DEST.get('aic_base_url')}")
+        logger.info(
+            f"AI Core credentials loaded from Destination Service EARNINGS_AIC: base_url={AIC_CREDENTIALS_FROM_DEST.get('aic_base_url')}")
     except Exception as e:
-        logger.error(f"Failed to load AI Core credentials from Destination Service: {str(e)}")
+        logger.error(
+            f"Failed to load AI Core credentials from Destination Service: {str(e)}")
         AIC_CREDENTIALS_FROM_DEST = None
 
 # Custom Connection Pool Implementation
+
+
 class ConnectionPool:
     def __init__(self, max_connections=20):
         self.max_connections = max_connections
@@ -123,7 +136,8 @@ class ConnectionPool:
             else:
                 if conn:
                     conn.close()
-                    logger.debug("Connection closed as pool is full or conn is None")
+                    logger.debug(
+                        "Connection closed as pool is full or conn is None")
                 else:
                     logger.debug("No connection to release")
 
@@ -132,7 +146,8 @@ class ConnectionPool:
         try:
             # Use HANA_CREDENTIALS dictionary directly
             if not HANA_CREDENTIALS or not all([HANA_CREDENTIALS.get(k) for k in ['address', 'user', 'password', 'port', 'schema']]) or HANA_CREDENTIALS['address'] == 'default-hana-host':
-                logger.warning("HANA credentials not properly initialized; skipping connection creation")
+                logger.warning(
+                    "HANA credentials not properly initialized; skipping connection creation")
                 return None
             conn = dbapi.connect(
                 address=HANA_CREDENTIALS['address'],
@@ -144,7 +159,8 @@ class ConnectionPool:
             cursor = conn.cursor()
             cursor.execute("SET SCHEMA EARNINGSAI_ECOSYSTEM")
             cursor.close()
-            logger.info("Database connection established successfully with schema: EARNINGSAI_ECOSYSTEM")
+            logger.info(
+                "Database connection established successfully with schema: EARNINGSAI_ECOSYSTEM")
             return conn
         except Exception as e:
             logger.info(f"Failed to establish database connection: {e}")
@@ -161,13 +177,16 @@ class ConnectionPool:
                     logger.info(f"Error closing connection: {e}")
             self.pool.clear()
 
+
 # Initialize the global connection pool
 connection_pool = ConnectionPool(max_connections=20)
+
 
 def get_db_connection():
     """Fetch a connection from the global connection pool."""
     logger.debug("Fetching connection from pool")
     return connection_pool.get_connection()
+
 
 def release_db_connection(conn):
     """Release a connection back to the global connection pool."""
@@ -177,10 +196,12 @@ def release_db_connection(conn):
     else:
         logger.debug("No connection to release")
 
+
 def close_all_db_connections():
     """Close all connections in the global connection pool."""
     logger.info("Closing all database connections in the pool")
     connection_pool.close_all_connections()
+
 
 def close_all_db_connections():
     """Close all connections in the global connection pool."""
@@ -246,15 +267,17 @@ def create_dublin_core_metadata_table(conn):
             COMMENT 'Stores Dublin Core metadata extracted from uploaded documents with processing decisions and audit trail'
         """)
         conn.commit()
-        logger.info("EARNINGS_DUBLIN_CORE_METADATA_UI5 table created successfully.")
+        logger.info(
+            "EARNINGS_DUBLIN_CORE_METADATA_UI5 table created successfully.")
     else:
         logger.info("EARNINGS_DUBLIN_CORE_METADATA_UI5 table already exists.")
     cursor.close()
 
 
-def load_vector_stores(bank_name: str = None, AIC_CREDENTIALS = None):
+def load_vector_stores(bank_name: str = None, AIC_CREDENTIALS=None):
     """Initialize transcript and non-transcript vector stores, including Excel non-transcripts, optionally filtered by bank name."""
-    logger.info(f"Loading vector stores with bank_name filter: {bank_name if bank_name else 'None'}")
+    logger.info(
+        f"Loading vector stores with bank_name filter: {bank_name if bank_name else 'None'}")
     conn = None
     cursor = None
     try:
@@ -267,41 +290,44 @@ def load_vector_stores(bank_name: str = None, AIC_CREDENTIALS = None):
         try:
             logger.info(f"Embedding Model: {EMBEDDING_MODEL}")
             logger.info(f"AIC Credentials: {AIC_CREDENTIALS}")
-            #SOC: SRIRAM 26.05.25
+            # SOC: SRIRAM 26.05.25
             from gen_ai_hub.proxy.langchain.init_models import init_embedding_model
             from gen_ai_hub.proxy import GenAIHubProxyClient
 
             proxy_client = GenAIHubProxyClient(
-                                            base_url = AIC_CREDENTIALS['aic_base_url'],
-                                            auth_url = AIC_CREDENTIALS['aic_auth_url'],
-                                            client_id = AIC_CREDENTIALS['clientid'],
-                                            client_secret = AIC_CREDENTIALS['clientsecret'],
-                                            resource_group = AIC_CREDENTIALS['resource_group']
-                                            )
+                base_url=AIC_CREDENTIALS['aic_base_url'],
+                auth_url=AIC_CREDENTIALS['aic_auth_url'],
+                client_id=AIC_CREDENTIALS['clientid'],
+                client_secret=AIC_CREDENTIALS['clientsecret'],
+                resource_group=AIC_CREDENTIALS['resource_group']
+            )
             # Use model_name with proxy_client (proxy_client knows about deployments)
             embedding_model = init_embedding_model(
                 model_name=EMBEDDING_MODEL,
                 proxy_client=proxy_client
             )
             logger.info(proxy_client.deployments)
-            #EOC: SRIRAM
-            
+            # EOC: SRIRAM
+
             logger.info("Embedding model initialized successfully")
         except Exception as e:
             logger.info(f"Failed to initialize embedding model: {str(e)}")
-            logger.warning("Vector stores not initialized due to embedding model failure")
+            logger.warning(
+                "Vector stores not initialized due to embedding model failure")
             return None, None, None
 
         conn = get_db_connection()
         if not conn:
-            logger.warning("No database connection available; vector stores not initialized")
+            logger.warning(
+                "No database connection available; vector stores not initialized")
             return None, None, None
-        
+
         # ✅ Create image store table if not exists (non-blocking - may fail due to HDI privileges)
         try:
             create_dublin_core_metadata_table(conn)
         except Exception as e:
-            logger.warning(f"Could not create EARNINGS_DUBLIN_CORE_METADATA_UI5 table (may already exist via HDI): {str(e)}")
+            logger.warning(
+                f"Could not create EARNINGS_DUBLIN_CORE_METADATA_UI5 table (may already exist via HDI): {str(e)}")
             # This is non-critical - table may have been created via HDI deployment
 
         # Define table names from config
@@ -357,26 +383,35 @@ def load_vector_stores(bank_name: str = None, AIC_CREDENTIALS = None):
                         cursor.execute(query)
                     return cursor.fetchone()[0]
                 except Exception as e:
-                    logger.info(f"Error counting documents in {table_name}: {str(e)}")
+                    logger.info(
+                        f"Error counting documents in {table_name}: {str(e)}")
                     return 0
 
             # Count for transcript store
             transcript_count = count_documents(transcript_table, bank_name)
-            logger.info(f"Transcript vector store loaded with {transcript_count} documents")
+            logger.info(
+                f"Transcript vector store loaded with {transcript_count} documents")
             if transcript_count == 0:
-                logger.warning("No documents found in the transcript vector store!")
+                logger.warning(
+                    "No documents found in the transcript vector store!")
 
             # Count for non-transcript store (PDFs)
-            non_transcript_count = count_documents(non_transcript_table, bank_name)
-            logger.info(f"Non-transcript vector store (PDFs) loaded with {non_transcript_count} documents")
+            non_transcript_count = count_documents(
+                non_transcript_table, bank_name)
+            logger.info(
+                f"Non-transcript vector store (PDFs) loaded with {non_transcript_count} documents")
             if non_transcript_count == 0:
-                logger.warning("No documents found in the non-transcript vector store (PDFs)!")
+                logger.warning(
+                    "No documents found in the non-transcript vector store (PDFs)!")
 
             # Count for Excel non-transcript store
-            excel_non_transcript_count = count_documents(excel_non_transcript_table, bank_name)
-            logger.info(f"Excel non-transcript vector store loaded with {excel_non_transcript_count} documents")
+            excel_non_transcript_count = count_documents(
+                excel_non_transcript_table, bank_name)
+            logger.info(
+                f"Excel non-transcript vector store loaded with {excel_non_transcript_count} documents")
             if excel_non_transcript_count == 0:
-                logger.warning("No documents found in the Excel non-transcript vector store!")
+                logger.warning(
+                    "No documents found in the Excel non-transcript vector store!")
 
             return transcript_store, non_transcript_store, excel_non_transcript_store
         finally:
@@ -389,9 +424,131 @@ def load_vector_stores(bank_name: str = None, AIC_CREDENTIALS = None):
     #     if conn:
     #         release_db_connection(conn)
     finally:
+        if cursor:
+            cursor.close()
+
+
+def load_ollama_vector_stores(bank_name: str = None):
+    """
+    Initialize Ollama-based vector stores (768-dim embeddings from nomic-embed-text).
+
+    These stores contain documents processed by the Local AI Agent using Ollama embeddings.
+
+    Args:
+        bank_name: Optional bank name filter
+
+    Returns:
+        Tuple of (transcript_store, non_transcript_store, excel_store) or (None, None, None) on failure
+    """
+    logger.info(
+        f"Loading Ollama vector stores with bank_name filter: {bank_name if bank_name else 'None'}")
+    conn = None
+    cursor = None
+    try:
+        # Get Ollama embedding model from env_config
+        from env_config import OLLAMA_TABLE_NAMES
+        from ollama_client import get_ollama_embedding_model
+
+        # Initialize Ollama embedding model
+        try:
+            ollama_embedding_model = get_ollama_embedding_model()
+            logger.info("Ollama embedding model initialized successfully")
+        except Exception as e:
+            logger.warning(
+                f"Failed to initialize Ollama embedding model: {str(e)}")
+            logger.warning("Ollama vector stores not initialized")
+            return None, None, None
+
+        conn = get_db_connection()
+        if not conn:
+            logger.warning(
+                "No database connection available; Ollama vector stores not initialized")
+            return None, None, None
+
+        # Define Ollama table names from config
+        ollama_transcript_table = OLLAMA_TABLE_NAMES['transcript']
+        ollama_non_transcript_table = OLLAMA_TABLE_NAMES['non_transcript']
+        ollama_excel_table = OLLAMA_TABLE_NAMES['excel_non_transcript']
+
+        # Initialize Ollama vector stores
+        try:
+            ollama_transcript_store = HanaDB(
+                connection=conn,
+                embedding=ollama_embedding_model,
+                table_name=ollama_transcript_table,
+                content_column="CHUNK_TEXT",
+                metadata_column="CHUNK_METADATA",
+                vector_column="EMBEDDING"
+            )
+            ollama_non_transcript_store = HanaDB(
+                connection=conn,
+                embedding=ollama_embedding_model,
+                table_name=ollama_non_transcript_table,
+                content_column="CHUNK_TEXT",
+                metadata_column="CHUNK_METADATA",
+                vector_column="EMBEDDING"
+            )
+            ollama_excel_store = HanaDB(
+                connection=conn,
+                embedding=ollama_embedding_model,
+                table_name=ollama_excel_table,
+                content_column="CHUNK_TEXT",
+                metadata_column="CHUNK_METADATA",
+                vector_column="EMBEDDING"
+            )
+            logger.info("Ollama vector stores initialized successfully")
+        except Exception as e:
+            logger.warning(
+                f"Failed to initialize Ollama HanaDB vector stores: {str(e)}")
+            return None, None, None
+
+        cursor = conn.cursor()
+        try:
+            # Function to count documents (with optional bank name filter)
+            def count_documents(table_name: str, bank_name: str = None) -> int:
+                try:
+                    if bank_name:
+                        query = f"""
+                            SELECT COUNT(*)
+                            FROM {table_name}
+                            WHERE JSON_VALUE(CHUNK_METADATA, '$.source_file' RETURNING NVARCHAR(5000)) LIKE ?
+                        """
+                        cursor.execute(query, (f'%{bank_name}%',))
+                    else:
+                        query = f"SELECT COUNT(*) FROM {table_name}"
+                        cursor.execute(query)
+                    return cursor.fetchone()[0]
+                except Exception as e:
+                    logger.info(
+                        f"Error counting documents in {table_name}: {str(e)}")
+                    return 0
+
+            # Count documents in each Ollama store
+            ollama_transcript_count = count_documents(
+                ollama_transcript_table, bank_name)
+            logger.info(
+                f"Ollama transcript vector store loaded with {ollama_transcript_count} documents")
+
+            ollama_non_transcript_count = count_documents(
+                ollama_non_transcript_table, bank_name)
+            logger.info(
+                f"Ollama non-transcript vector store loaded with {ollama_non_transcript_count} documents")
+
+            ollama_excel_count = count_documents(ollama_excel_table, bank_name)
+            logger.info(
+                f"Ollama Excel vector store loaded with {ollama_excel_count} documents")
+
+            return ollama_transcript_store, ollama_non_transcript_store, ollama_excel_store
+        finally:
             if cursor:
                 cursor.close()
+    except Exception as e:
+        logger.warning(f"Failed to initialize Ollama vector stores: {str(e)}")
+        return None, None, None
+    finally:
+        if cursor:
+            cursor.close()
+
 
 # Close all connections when the application exits
-import atexit
 atexit.register(close_all_db_connections)

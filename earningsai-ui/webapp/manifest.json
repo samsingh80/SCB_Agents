@@ -1,12 +1,12 @@
 {
   "_version": "1.59.0",
-  "sap.app": {
-    "id": "com.earningsai",
-    "type": "application",
-    "i18n": "i18n/i18n.properties",
-    "applicationVersion": {
-      "version": "1.0.0"
-    },
+	"sap.app": {
+		"id": "com.earningsai",
+		"type": "application",
+		"i18n": "i18n/i18n.properties",
+		"applicationVersion": {
+			"version": "1.0.100"
+		},
     "title": "{{appTitle}}",
     "description": "{{appDescription}}",
     "resources": "resources.json",
@@ -130,6 +130,13 @@
           "target": [
             "TargetSettings"
           ]
+        },
+        {
+          "name": "RouteAgentDirectory",
+          "pattern": "agentDirectory",
+          "target": [
+            "TargetAgentDirectory"
+          ]
         }
       ],
       "targets": {
@@ -167,6 +174,13 @@
           "clearControlAggregation": false,
           "viewId": "Settings",
           "viewName": "Settings"
+        },
+        "TargetAgentDirectory": {
+          "viewType": "XML",
+          "transition": "slide",
+          "clearControlAggregation": false,
+          "viewId": "AgentDirectory",
+          "viewName": "AgentDirectory"
         }
       }
     },

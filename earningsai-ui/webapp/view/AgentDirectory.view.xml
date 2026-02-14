@@ -1,0 +1,200 @@
+<mvc:View
+    controllerName="com.earningsai.controller.AgentDirectory"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:l="sap.ui.layout"
+    xmlns:core="sap.ui.core"
+    xmlns:table="sap.ui.table">
+
+    <Page
+        id="agentDirectoryPage"
+        title="Agent Directory"
+        showNavButton="true"
+        navButtonPress=".onNavBack">
+
+        <customHeader>
+            <Bar>
+                <contentLeft>
+                    <Button
+                        icon="sap-icon://nav-back"
+                        press=".onNavBack"/>
+                    <Title text="Agent Directory"/>
+                </contentLeft>
+                <contentRight>
+                    <Button
+                        icon="sap-icon://refresh"
+                        press=".onRefresh"
+                        tooltip="Refresh Agent List"/>
+                </contentRight>
+            </Bar>
+        </customHeader>
+
+        <content>
+            <VBox class="sapUiSmallMargin">
+
+                <!-- Registry Overview -->
+                <Panel
+                    headerText="Registry Overview"
+                    class="sapUiSmallMarginBottom">
+                    <content>
+                        <l:Grid defaultSpan="L3 M6 S12">
+                            <VBox class="sapUiTinyMargin">
+                                <Label text="Total Agents" class="sapUiTinyMarginBottom"/>
+                                <Text text="{agentDirectory>/registryInfo/total_agents}" class="sapUiLargeText sapUiTextBold"/>
+                            </VBox>
+                            <VBox class="sapUiTinyMargin">
+                                <Label text="Active Agents" class="sapUiTinyMarginBottom"/>
+                                <ObjectStatus
+                                    text="{agentDirectory>/registryInfo/active_agents}"
+                                    state="Success"
+                                    class="sapUiLargeText"/>
+                            </VBox>
+                            <VBox class="sapUiTinyMargin">
+                                <Label text="Total Capabilities" class="sapUiTinyMarginBottom"/>
+                                <Text text="{agentDirectory>/registryInfo/total_capabilities}" class="sapUiLargeText sapUiTextBold"/>
+                            </VBox>
+                            <VBox class="sapUiTinyMargin">
+                                <Label text="Registry Status" class="sapUiTinyMarginBottom"/>
+                                <ObjectStatus
+                                    text="Healthy"
+                                    state="Success"
+                                    icon="sap-icon://sys-enter-2"/>
+                            </VBox>
+                        </l:Grid>
+                    </content>
+                </Panel>
+
+                <!-- Tree Table with Agents and Capabilities -->
+                <Panel
+                    headerText="Registered Agents ({= ${agentDirectory>/agents}.length })"
+                    expandable="false">
+                    <content>
+                        <table:TreeTable
+                            id="agentsTreeTable"
+                            rows="{
+                                path: 'agentDirectory>/agents',
+                                parameters: {
+                                    arrayNames: ['children']
+                                }
+                            }"
+                            selectionMode="Single"
+                            enableSelectAll="false"
+                            rowSelectionChange=".onRowSelect"
+                            toggleOpenState=".onToggleOpenState"
+                            visibleRowCount="10"
+                            minAutoRowCount="5"
+                            rowHeight="60"
+                            columnHeaderVisible="true"
+                            noData="No agents registered in the registry">
+
+                            <!-- Agent/Capability Name Column -->
+                            <table:Column width="40%" sortProperty="name">
+                                <Label text="Agent / Capability" design="Bold"/>
+                                <table:template>
+                                    <HBox alignItems="Center" class="sapUiTinyMarginTopBottom">
+                                        <!-- Icon - different for agents vs capabilities -->
+                                        <core:Icon
+                                            src="{= ${agentDirectory>isCapability} ? ${agentDirectory>icon} : 'sap-icon://customer' }"
+                                            color="{= ${agentDirectory>isCapability} ? '#0854A0' : '#FF6600' }"
+                                            size="1.5rem"
+                                            class="sapUiTinyMarginEnd"/>
+                                        <VBox>
+                                            <!-- Name -->
+                                            <Text
+                                                text="{= ${agentDirectory>isCapability} ? ${agentDirectory>display_name} : ${agentDirectory>name} }"
+                                                class="{= ${agentDirectory>isCapability} ? '' : 'sapUiTextBold' }"/>
+                                            <!-- Description for capabilities, version for agents -->
+                                            <Text
+                                                text="{= ${agentDirectory>isCapability} ? ${agentDirectory>description} : ('v' + ${agentDirectory>version}) }"
+                                                class="sapUiTinyText"
+                                                wrapping="true"
+                                                maxLines="2"/>
+                                        </VBox>
+                                    </HBox>
+                                </table:template>
+                            </table:Column>
+
+                            <!-- Status / Inputs Column -->
+                            <table:Column width="20%" sortProperty="status">
+                                <Label text="Status / Inputs" design="Bold"/>
+                                <table:template>
+                                    <VBox>
+                                        <!-- For agents: show status -->
+                                        <ObjectStatus
+                                            text="{= ${agentDirectory>isCapability} ? '' : 'Active' }"
+                                            state="{= ${agentDirectory>isCapability} ? 'None' : 'Success' }"
+                                            icon="{= ${agentDirectory>isCapability} ? '' : 'sap-icon://status-positive' }"
+                                            visible="{= !${agentDirectory>isCapability} }"/>
+                                        <!-- For capabilities: show inputs -->
+                                        <Text
+                                            text="{= ${agentDirectory>isCapability} ? ('Inputs: ' + ${agentDirectory>inputs}) : '' }"
+                                            class="sapUiSmallText"
+                                            visible="{= ${agentDirectory>isCapability} }"
+                                            wrapping="true"/>
+                                    </VBox>
+                                </table:template>
+                            </table:Column>
+
+                            <!-- Capabilities / Outputs Column -->
+                            <table:Column width="20%">
+                                <Label text="Capabilities / Outputs" design="Bold"/>
+                                <table:template>
+                                    <VBox>
+                                        <!-- For agents: show capability count -->
+                                        <HBox visible="{= !${agentDirectory>isCapability} }" alignItems="Center">
+                                            <core:Icon
+                                                src="sap-icon://activities"
+                                                size="1rem"
+                                                class="sapUiTinyMarginEnd"/>
+                                            <Text text="{agentDirectory>capability_count} capabilities"/>
+                                        </HBox>
+                                        <!-- For capabilities: show outputs -->
+                                        <Text
+                                            text="{= ${agentDirectory>isCapability} ? ('Outputs: ' + ${agentDirectory>outputs}) : '' }"
+                                            class="sapUiSmallText"
+                                            visible="{= ${agentDirectory>isCapability} }"
+                                            wrapping="true"/>
+                                    </VBox>
+                                </table:template>
+                            </table:Column>
+
+                            <!-- Actions Column -->
+                            <table:Column width="20%" hAlign="Center">
+                                <Label text="Actions" design="Bold"/>
+                                <table:template>
+                                    <HBox justifyContent="Center">
+                                        <!-- For agents: View Health button -->
+                                        <Button
+                                            icon="sap-icon://stethoscope"
+                                            text="View Health"
+                                            type="Transparent"
+                                            visible="{= !${agentDirectory>isCapability} }"
+                                            press=".onRowSelect"/>
+                                        <!-- For capabilities: Details button -->
+                                        <Button
+                                            icon="sap-icon://detail-view"
+                                            text="Details"
+                                            type="Emphasized"
+                                            visible="{= ${agentDirectory>isCapability} }"
+                                            press=".onRowSelect"/>
+                                    </HBox>
+                                </table:template>
+                            </table:Column>
+
+                        </table:TreeTable>
+                    </content>
+                </Panel>
+
+                <!-- Help Text -->
+                <MessageStrip
+                    text="Click on an agent row to expand and view its capabilities with detailed descriptions. Click 'Details' on any capability to see full information including inputs and outputs."
+                    type="Information"
+                    showIcon="true"
+                    class="sapUiSmallMarginTop">
+                </MessageStrip>
+
+            </VBox>
+        </content>
+
+    </Page>
+</mvc:View>

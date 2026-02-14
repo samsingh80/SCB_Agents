@@ -1,0 +1,282 @@
+{
+  "agentCard": {
+    "id": "gatekeeper-agent",
+    "version": "1.0.0",
+    "name": "GateKeeper Agent",
+    "description": "Document validation and compliance gateway. Validates metadata, checks copyright, and routes to appropriate processing paths. Supports user prompts and manual overrides for extensible pattern detection.",
+    "provider": "SCB EarningsAI",
+    "capabilities": [
+      {
+        "name": "validate_document",
+        "description": "Complete document validation workflow: extracts Dublin Core metadata, scans for copyright, makes APPROVED/REJECTED/NEEDS_REVIEW decision, prompts user when uncertain, and recommends processing path",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string",
+              "description": "Absolute or relative path to uploaded file",
+              "example": "/tmp/session_files/earnings_report.pdf"
+            },
+            "filename": {
+              "type": "string",
+              "description": "Original filename for tracking",
+              "example": "Q4_2025_Earnings.pdf"
+            },
+            "file_type": {
+              "type": "string",
+              "enum": ["pdf", "docx", "doc", "xlsx", "xls"],
+              "description": "File format for appropriate processing"
+            },
+            "perform_copyright_scan": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to perform deep copyright scanning"
+            },
+            "pattern_hints": {
+              "type": "object",
+              "description": "Optional hints for pattern detection (organization names, tags, etc.)"
+            },
+            "user_override": {
+              "type": "object",
+              "description": "Optional user override for previous decision",
+              "properties": {
+                "choice": {
+                  "type": "string",
+                  "enum": ["approve_anyway", "approve", "reject", "local_processing", "proceed_anyway", "retry", "cancel"]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "string"
+                }
+              },
+              "required": ["choice"]
+            }
+          },
+          "required": ["file_path", "filename", "file_type"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "validation_result": {
+              "type": "string",
+              "enum": ["APPROVED", "REJECTED", "NEEDS_REVIEW", "ERROR"],
+              "description": "Overall validation decision"
+            },
+            "reasoning": {
+              "type": "string",
+              "description": "Detailed explanation for the decision"
+            },
+            "copyright_info": {
+              "type": "object",
+              "description": "Copyright scan results"
+            },
+            "dublin_core_metadata": {
+              "type": "object",
+              "description": "Complete Dublin Core JSON structure"
+            },
+            "embedding_recommendation": {
+              "type": "string",
+              "enum": ["ai_core", "local_model"],
+              "description": "Recommended embedding service"
+            },
+            "confidence_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "document_id": {
+              "type": "string",
+              "description": "Generated document ID"
+            },
+            "requires_user_prompt": {
+              "type": "boolean",
+              "description": "Whether user input is required"
+            },
+            "user_options": {
+              "type": "array",
+              "description": "Available options for user if prompt required",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {"type": "string"},
+                  "label": {"type": "string"},
+                  "description": {"type": "string"}
+                }
+              }
+            },
+            "can_override": {
+              "type": "boolean",
+              "description": "Whether user can override this decision"
+            },
+            "sensitivity_classification": {
+              "type": "object",
+              "description": "Pattern-based sensitivity classification"
+            },
+            "user_override": {
+              "type": "object",
+              "description": "User override information if applied"
+            }
+          },
+          "required": ["validation_result", "reasoning", "confidence_score"]
+        }
+      },
+      {
+        "name": "check_copyright",
+        "description": "Quick copyright check without full validation. Returns copyright status and processing recommendation. Faster than validate_document.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string",
+              "description": "Path to file"
+            },
+            "filename": {
+              "type": "string",
+              "description": "Original filename"
+            }
+          },
+          "required": ["file_path", "filename"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "has_copyright": {
+              "type": "boolean"
+            },
+            "copyright_status": {
+              "type": "string",
+              "enum": ["Public Domain", "Open Source", "Copyright", "Unknown"]
+            },
+            "copyright_holder": {
+              "type": "string"
+            },
+            "license_type": {
+              "type": "string"
+            },
+            "recommendation": {
+              "type": "string",
+              "enum": ["ai_core", "local_model"]
+            },
+            "confidence_score": {
+              "type": "number"
+            }
+          },
+          "required": ["has_copyright", "copyright_status", "recommendation"]
+        }
+      },
+      {
+        "name": "extract_metadata",
+        "description": "Extract Dublin Core metadata without validation or copyright scanning. Use when you only need metadata for cataloging.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string"
+            },
+            "filename": {
+              "type": "string"
+            },
+            "file_type": {
+              "type": "string",
+              "enum": ["pdf", "docx", "doc", "xlsx", "xls"]
+            }
+          },
+          "required": ["file_path", "filename", "file_type"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "dublin_core_metadata": {
+              "type": "object"
+            },
+            "extraction_confidence": {
+              "type": "number"
+            },
+            "document_id": {
+              "type": "string"
+            }
+          },
+          "required": ["dublin_core_metadata", "extraction_confidence"]
+        }
+      },
+      {
+        "name": "apply_override",
+        "description": "Apply user override to a previous validation decision. Logs override reason and updates decision.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "document_id": {
+              "type": "string",
+              "description": "Document identifier"
+            },
+            "original_decision": {
+              "type": "object",
+              "description": "Original validation decision to override"
+            },
+            "user_choice": {
+              "type": "string",
+              "enum": ["approve_anyway", "approve", "reject", "local_processing"],
+              "description": "User's override choice"
+            },
+            "user_reason": {
+              "type": "string",
+              "description": "Reason for override"
+            },
+            "user_id": {
+              "type": "string",
+              "description": "User identifier"
+            }
+          },
+          "required": ["document_id", "original_decision", "user_choice"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "validation_result": {
+              "type": "string"
+            },
+            "reasoning": {
+              "type": "string"
+            },
+            "user_override": {
+              "type": "object",
+              "description": "Override information"
+            }
+          }
+        }
+      }
+    ],
+    "endpoint": "/agents/gatekeeper/a2a",
+    "authentication": {
+      "type": "bearer_token",
+      "required": true,
+      "description": "XSUAA bearer token required for all requests"
+    },
+    "metadata": {
+      "tags": [
+        "validation",
+        "compliance",
+        "metadata",
+        "copyright",
+        "gatekeeper",
+        "dublin-core"
+      ],
+      "version": "1.0.0",
+      "created": "2026-01-10",
+      "updated": "2026-01-10",
+      "maintainer": "SCB EarningsAI Team",
+      "validation_mode": "permissive",
+      "supports_user_prompts": true,
+      "supports_overrides": true,
+      "extensible_patterns": true
+    },
+    "requirements": {
+      "memory": "512MB",
+      "disk": "1GB",
+      "response_time_p95": "2000ms",
+      "concurrent_requests": 10
+    }
+  }
+}

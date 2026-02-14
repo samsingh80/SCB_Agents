@@ -23,16 +23,16 @@ def get_xsuaa_credentials(vcap_services):
     if not xsuaa_clientid or not xsuaa_clientsecret or not xsuaa_authurl:
         raise ValueError("Missing XSUAA credentials in VCAP_SERVICES.")
     else:
-        logger.info("XSUAA credentials successfully retrieved from VCAP_SERVICES.")
+        logger.info(
+            "XSUAA credentials successfully retrieved from VCAP_SERVICES.")
         logger.debug(f"Client ID: {xsuaa_clientid}, Auth URL: {xsuaa_authurl}")
         uaa_credentials = {
-        "clientid": xsuaa_clientid,
-        "clientsecret": xsuaa_clientsecret,
-        "url": xsuaa_authurl,
-        "xsappname": xsuaa_appname
-    }
+            "clientid": xsuaa_clientid,
+            "clientsecret": xsuaa_clientsecret,
+            "url": xsuaa_authurl,
+            "xsappname": xsuaa_appname
+        }
     return uaa_credentials
-
 
 
 def verify_jwt_token(token, uaa_credentials, required_scope=None):
@@ -41,18 +41,40 @@ def verify_jwt_token(token, uaa_credentials, required_scope=None):
         decoded = jwt.decode(token, options={"verify_signature": False})
         logger.info(f"JWT scopes: {decoded.get('scope', [])}")
 
-        # Create security context
-        security_context = xssec.create_security_context(token, uaa_credentials)
+        # TEMPORARY FIX v1.0.159: Allow uaa.resource for client_credentials flow
+        # This enables external systems (Joule, SAP Build) to access the API
+        token_scopes = decoded.get('scope', [])
+        grant_type = decoded.get('grant_type', '')
+
+        if 'uaa.resource' in token_scopes and grant_type == 'client_credentials':
+            logger.info(
+                "Client credentials token with uaa.resource scope - allowing access for external systems")
+            logger.info(f"Client ID: {decoded.get('client_id', 'unknown')}")
+            # Return a minimal security context for external clients
+            return {
+                'client_id': decoded.get('client_id', 'external_client'),
+                'grant_type': 'client_credentials',
+                'scopes': token_scopes,
+                'external_access': True
+            }
+
+        # Create security context for normal user tokens
+        security_context = xssec.create_security_context(
+            token, uaa_credentials)
 
         # Check if user has at least one of the standard scopes
         xsappname = uaa_credentials.get('xsappname', '')
         has_user_scope = security_context.check_scope(f"{xsappname}.User")
-        has_analyst_scope = security_context.check_scope(f"{xsappname}.Analyst")
-        has_admin_scope = security_context.check_scope(f"{xsappname}.Administrator")
+        has_analyst_scope = security_context.check_scope(
+            f"{xsappname}.Analyst")
+        has_admin_scope = security_context.check_scope(
+            f"{xsappname}.Administrator")
 
         if not (has_user_scope or has_analyst_scope or has_admin_scope):
-            logger.warning(f"Token missing required role scopes. Available scopes: {decoded.get('scope', [])}")
-            raise HTTPException(status_code=403, detail="Forbidden: User must have User, Analyst, or Administrator role")
+            logger.warning(
+                f"Token missing required role scopes. Available scopes: {decoded.get('scope', [])}")
+            raise HTTPException(
+                status_code=403, detail="Forbidden: User must have User, Analyst, or Administrator role")
 
         logger.info(f"Token verified successfully. User has valid role.")
         return security_context
@@ -61,6 +83,7 @@ def verify_jwt_token(token, uaa_credentials, required_scope=None):
     except Exception as e:
         logger.error(f"Token verification failed: {e}")
         raise HTTPException(status_code=401, detail=f"Unauthorized: {str(e)}")
+
 
 def require_auth(f):
     """

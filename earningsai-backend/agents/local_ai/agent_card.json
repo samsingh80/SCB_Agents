@@ -1,0 +1,159 @@
+{
+  "agentCard": {
+    "id": "local-ai-agent",
+    "version": "1.0.0",
+    "name": "Local AI Agent",
+    "description": "Processes copyright-protected documents with on-premise Ollama models. Requires explicit user consent before processing.",
+    "provider": "SCB EarningsAI",
+    "capabilities": [
+      {
+        "name": "process_document",
+        "description": "Process copyright-protected document with user consent using Ollama embeddings",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string",
+              "description": "Path to uploaded file"
+            },
+            "filename": {
+              "type": "string",
+              "description": "Original filename"
+            },
+            "file_type": {
+              "type": "string",
+              "description": "File format (pdf, docx, xlsx, etc.)",
+              "enum": ["pdf", "docx", "doc", "xlsx", "xls", "txt"]
+            },
+            "consent_id": {
+              "type": "string",
+              "description": "User consent tracking ID"
+            },
+            "user_id": {
+              "type": "string",
+              "description": "User identifier"
+            },
+            "document_metadata": {
+              "type": "object",
+              "description": "Document metadata (Dublin Core, copyright info)"
+            }
+          },
+          "required": ["file_path", "filename", "file_type", "consent_id", "user_id", "document_metadata"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "document_id": {
+              "type": "string"
+            },
+            "chunks_processed": {
+              "type": "integer"
+            },
+            "embedding_provider": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "search_local",
+        "description": "Search only locally-processed (Ollama) documents",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Search query text"
+            },
+            "top_k": {
+              "type": "integer",
+              "description": "Number of results to return",
+              "default": 10
+            },
+            "filters": {
+              "type": "object",
+              "description": "Optional additional filters"
+            }
+          },
+          "required": ["query"]
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "query": {
+              "type": "string"
+            },
+            "total_results": {
+              "type": "integer"
+            },
+            "results": {
+              "type": "array"
+            }
+          }
+        }
+      },
+      {
+        "name": "get_stats",
+        "description": "Get statistics on locally-processed documents",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "type": "boolean"
+            },
+            "stats": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    ],
+    "endpoint": "/agents/local_ai/a2a",
+    "authentication": {
+      "type": "bearer_token",
+      "required": true,
+      "description": "XSUAA bearer token required for all requests"
+    },
+    "metadata": {
+      "tags": [
+        "copyright",
+        "ollama",
+        "local-processing",
+        "embeddings",
+        "consent-required"
+      ],
+      "version": "1.0.0",
+      "created": "2026-01-12",
+      "updated": "2026-01-12",
+      "maintainer": "SCB EarningsAI Team",
+      "author": "Earnings AI Team",
+      "embedding_provider": "ollama",
+      "embedding_model": "nomic-embed-text",
+      "embedding_dimensions": 768,
+      "requires_user_consent": true,
+      "data_residency": "on-premise",
+      "compliance": ["GDPR", "CCPA"]
+    },
+    "requirements": {
+      "memory": "512MB",
+      "disk": "2GB",
+      "response_time_p95": "5000ms",
+      "concurrent_requests": 5,
+      "max_file_size_mb": 50,
+      "supported_formats": ["pdf", "docx", "doc", "xlsx", "xls", "txt"]
+    }
+  }
+}

@@ -11,14 +11,14 @@ The Supervisor Agent is the central coordinator that:
 This agent acts as the "brain" of the multi-agent system.
 """
 
+from logger_setup import get_logger
+from agents.state import ConversationState, create_agent_decision, add_decision_to_state
+import json
+from typing import Dict, List, Literal, Optional
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from typing import Dict, List, Literal
-import json
-from agents.state import ConversationState, create_agent_decision, add_decision_to_state
-from logger_setup import get_logger
 
 # Import existing LLM client for query classification
 try:
@@ -28,7 +28,17 @@ except ImportError:
     def run_orchestration(prompt, error_context=""):
         return '{"intent": "financial_analysis", "confidence": 0.8}'
 
-logger = get_logger()
+# Import A2A components
+try:
+    from a2a.a2a_client import A2AClient
+    from a2a.registry import _registry
+    A2A_AVAILABLE = True
+    logger = get_logger()
+    logger.info("A2A components available for supervisor")
+except ImportError:
+    A2A_AVAILABLE = False
+    logger = get_logger()
+    logger.warning("A2A components not available")
 
 
 class SupervisorAgent:
@@ -43,9 +53,23 @@ class SupervisorAgent:
     - Generating final integrated responses
     """
 
-    def __init__(self):
+    def __init__(self, enable_a2a: bool = True):
         self.name = "supervisor"
-        logger.info("Supervisor Agent initialized")
+        self.enable_a2a = enable_a2a and A2A_AVAILABLE
+
+        # Initialize A2A client if available
+        self.a2a_client = None
+        if self.enable_a2a:
+            try:
+                registry_url = os.getenv('A2A_REGISTRY_URL')
+                self.a2a_client = A2AClient(registry_url=registry_url)
+                logger.info(
+                    f"Supervisor Agent initialized with A2A support (registry: {registry_url})")
+            except Exception as e:
+                logger.warning(f"Failed to initialize A2A client: {e}")
+                self.enable_a2a = False
+        else:
+            logger.info("Supervisor Agent initialized (A2A disabled)")
 
     def classify_and_route(self, state: ConversationState) -> ConversationState:
         """
@@ -57,7 +81,8 @@ class SupervisorAgent:
         Returns:
             Updated state with workflow plan and next agent
         """
-        logger.info(f"Supervisor classifying query: {state['user_query'][:100]}...")
+        logger.info(
+            f"Supervisor classifying query: {state['user_query'][:100]}...")
 
         # Classify the query to determine intent
         query_intent = self._classify_query(state["user_query"])
@@ -110,11 +135,13 @@ class SupervisorAgent:
         """
 
         try:
-            result = run_orchestration(classification_prompt, error_context="query classification")
+            result = run_orchestration(
+                classification_prompt, error_context="query classification")
             parsed = json.loads(result)
             return parsed.get("intent", "general_query")
         except Exception as e:
-            logger.error(f"Query classification failed: {str(e)}, defaulting to general_query")
+            logger.error(
+                f"Query classification failed: {str(e)}, defaulting to general_query")
             return "general_query"
 
     def _create_workflow_plan(self, query_intent: str, state: ConversationState) -> List[str]:
@@ -122,7 +149,7 @@ class SupervisorAgent:
         Create a workflow plan (ordered list of agents to execute).
 
         Based on the query intent and current state, decide which agents
-        are needed and in what order.
+        are needed and in what order. Now includes A2A external agent consideration.
 
         Args:
             query_intent: The classified intent of the query
@@ -133,6 +160,10 @@ class SupervisorAgent:
         """
         # Check if documents are uploaded
         has_documents = len(state.get("uploaded_documents", [])) > 0
+
+        # Check if external agents can help (A2A)
+        external_agent_available = self._check_external_agent_availability(
+            query_intent)
 
         # Define workflow plans for each intent
         workflow_plans = {
@@ -149,6 +180,11 @@ class SupervisorAgent:
         # If no documents and query needs documents, ask user first
         if not has_documents and query_intent != "document_upload" and query_intent != "metadata_query":
             plan = ["ask_user", "respond"]
+
+        # Consider external agent if available and beneficial
+        if external_agent_available:
+            plan = self._enhance_plan_with_external_agent(
+                plan, query_intent, state)
 
         return plan
 
@@ -256,7 +292,8 @@ class SupervisorAgent:
 
         # Add agent decisions summary if any decisions were made
         if state.get("agent_decisions"):
-            decisions_summary = self._create_decisions_summary(state["agent_decisions"])
+            decisions_summary = self._create_decisions_summary(
+                state["agent_decisions"])
             state["final_response"] += f"\n\n{decisions_summary}"
 
         state["workflow_status"] = "complete"
@@ -308,5 +345,192 @@ class SupervisorAgent:
         """
         # TODO: Integrate with preference_learner.get_user_preference()
         # For now, return empty dict (no preferences)
-        logger.debug(f"Checking preferences for user {user_id}, decision type: {decision_type}")
+        logger.debug(
+            f"Checking preferences for user {user_id}, decision type: {decision_type}")
         return {}
+
+    # ==================== A2A INTEGRATION METHODS ====================
+
+    def _check_external_agent_availability(self, capability: str) -> bool:
+        """
+        Check if external agents are available for a capability.
+
+        Args:
+            capability: Capability to check for
+
+        Returns:
+            True if external agent available
+        """
+        if not self.enable_a2a or not self.a2a_client:
+            return False
+
+        try:
+            # Check local registry first
+            agents = _registry.list_agents(capability=capability)
+            if agents and len(agents) > 1:  # More than just self
+                logger.info(
+                    f"Found {len(agents)-1} external agents for {capability}")
+                return True
+
+            # Check remote registry if configured
+            if self.a2a_client.registry_url:
+                agents = self.a2a_client.discover_agents(capability=capability)
+                if agents:
+                    logger.info(
+                        f"Found {len(agents)} remote agents for {capability}")
+                    return True
+
+            return False
+
+        except Exception as e:
+            logger.error(f"Error checking external agent availability: {e}")
+            return False
+
+    def _enhance_plan_with_external_agent(self, plan: List[str],
+                                          query_intent: str,
+                                          state: ConversationState) -> List[str]:
+        """
+        Enhance workflow plan by considering external agents.
+
+        Args:
+            plan: Current workflow plan
+            query_intent: Query intent
+            state: Conversation state
+
+        Returns:
+            Enhanced workflow plan
+        """
+        # Map intents to capabilities
+        intent_to_capability = {
+            "financial_analysis": "financial_analysis",
+            "comparison": "comparison_analysis",
+            "trend_analysis": "trend_analysis"
+        }
+
+        capability = intent_to_capability.get(query_intent)
+        if not capability:
+            return plan
+
+        # Check if we should delegate to external agent
+        should_delegate = self._should_delegate_to_external(capability, state)
+
+        if should_delegate:
+            logger.info(f"Delegating {capability} to external agent")
+            # Insert external agent call before response
+            enhanced_plan = plan[:-1] + ["external_agent", "respond"]
+            # Store capability for execution
+            state["external_capability"] = capability
+            return enhanced_plan
+
+        return plan
+
+    def _should_delegate_to_external(self, capability: str, state: ConversationState) -> bool:
+        """
+        Decide whether to delegate to external agent.
+
+        Decision factors:
+        - External agent availability
+        - Query complexity
+        - Internal agent load
+        - User preferences
+
+        Args:
+            capability: Capability needed
+            state: Conversation state
+
+        Returns:
+            True if should delegate to external agent
+        """
+        # For now, use simple logic: delegate if external agent available
+        # and internal agents are busy or query is complex
+
+        # Check availability
+        if not self._check_external_agent_availability(capability):
+            return False
+
+        # Check query complexity (simple heuristic: length)
+        query_length = len(state.get("user_query", ""))
+        is_complex = query_length > 200
+
+        # Delegate if complex query
+        if is_complex:
+            logger.info(
+                f"Complex query detected ({query_length} chars), considering external agent")
+            return True
+
+        # Don't delegate by default
+        return False
+
+    def call_external_agent(self, state: ConversationState) -> ConversationState:
+        """
+        Call an external agent via A2A protocol.
+
+        Args:
+            state: Current conversation state
+
+        Returns:
+            Updated state with external agent results
+        """
+        if not self.enable_a2a or not self.a2a_client:
+            logger.warning("A2A not available, skipping external agent call")
+            return state
+
+        capability = state.get("external_capability")
+        if not capability:
+            logger.error("No external capability specified")
+            return state
+
+        try:
+            # Find agent with capability
+            agent_card = self.a2a_client.find_agent_with_capability(capability)
+
+            if not agent_card:
+                logger.warning(f"No external agent found for {capability}")
+                return state
+
+            # Get agent endpoint
+            agent_endpoint = agent_card.get('agentCard', {}).get('endpoint')
+            if not agent_endpoint:
+                logger.error("External agent has no endpoint")
+                return state
+
+            # Prepare parameters from state
+            parameters = self._prepare_external_agent_parameters(state)
+
+            # Call external agent
+            logger.info(f"Calling external agent at {agent_endpoint}")
+            result = self.a2a_client.call_agent(
+                agent_url=agent_endpoint,
+                capability=capability,
+                parameters=parameters
+            )
+
+            # Store result
+            if result.get('status') == 'success':
+                state.setdefault("intermediate_results", {})[
+                    "external_agent"] = result.get('result', {})
+                logger.info("External agent call successful")
+            else:
+                logger.warning(
+                    f"External agent call failed: {result.get('error')}")
+
+        except Exception as e:
+            logger.error(f"Error calling external agent: {e}", exc_info=True)
+
+        return state
+
+    def _prepare_external_agent_parameters(self, state: ConversationState) -> Dict:
+        """
+        Prepare parameters for external agent call.
+
+        Args:
+            state: Conversation state
+
+        Returns:
+            Parameters dictionary
+        """
+        return {
+            "query": state.get("user_query", ""),
+            "context": state.get("intermediate_results", {}),
+            "documents": state.get("uploaded_documents", [])
+        }

@@ -44,27 +44,7 @@
                     htmlText="{app>content}"
                     class="chatContent sapUiSmallMarginTop"/>
 
-                <!-- Suggestions (for agent messages) -->
-                <VBox
-                    visible="{= ${app>suggestions} &amp;&amp; ${app>suggestions}.length > 0 }"
-                    class="sapUiSmallMarginTop">
-                    <Text text="{i18n>chatSuggestions}:" class="suggestionTitle"/>
-                    <List
-                        items="{
-                            path: 'app>suggestions',
-                            templateShareable: false
-                        }"
-                        mode="None"
-                        class="suggestionList">
-                        <StandardListItem
-                            title="{app>}"
-                            type="Active"
-                            icon="sap-icon://lightbulb"
-                            iconInset="false"
-                            press=".onSuggestionPress"
-                            class="suggestionItem"/>
-                    </List>
-                </VBox>
+                <!-- v1.0.155: Suggestions removed - no longer needed -->
 
             </VBox>
         </CustomListItem>

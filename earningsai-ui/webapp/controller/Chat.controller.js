@@ -7,7 +7,7 @@ sap.ui.define([
     return BaseController.extend("com.earningsai.controller.Chat", {
 
         onInit: function () {
-            console.log("💬 Chat controller - SIMPLE HTML INPUT - FINAL!");
+            console.log("💬 Chat controller - HTTP STREAMING - v1.0.148 - CONSOLIDATED PROGRESS");
 
             // Create simple file input dynamically
             this._fileInput = document.createElement("input");
@@ -18,6 +18,9 @@ sap.ui.define([
             document.body.appendChild(this._fileInput);
 
             console.log("✅ File input created and attached to body");
+
+            // Track active progress message for consolidation
+            this._activeProgressMessageIndex = null;
 
             // Scroll to bottom on initial load
             this.getView().addEventDelegate({
@@ -41,11 +44,82 @@ sap.ui.define([
         },
 
         onSendMessage: function () {
+            console.log("🔵 onSendMessage called");
             var oModel = this.getModel("app");
             var sMessage = oModel.getProperty("/currentMessage");
 
+            console.log("📝 Message:", sMessage);
+            console.log("🔍 _pendingConsent:", this._pendingConsent);
+            console.log("📁 _pendingFile:", this._pendingFile);
+
             if (!sMessage || !sMessage.trim()) {
+                console.log("⚠️ Empty message, returning");
                 return;
+            }
+
+            // Check for pending consent response (v1.0.105 - 3 options)
+            if (this._pendingConsent) {
+                console.log("🟢 CONSENT PATH: Pending consent detected!");
+                console.log("🟢 Consent ID:", this._pendingConsent.consent_id);
+                console.log("🟢 User input:", sMessage);
+                
+                var sMessageLower = sMessage.toLowerCase().trim();
+                console.log("🟢 Lowercase input:", sMessageLower);
+                
+                var consentChoice = null;
+
+                // Map user input to consent choice (3 options)
+                if (sMessageLower === "1" || sMessageLower === "approve" || 
+                    sMessageLower.indexOf("approve") === 0) {
+                    consentChoice = "approve_anyway";
+                    console.log("🟢 Matched: approve_anyway");
+                } else if (sMessageLower === "2" || sMessageLower === "reject" ||
+                           sMessageLower.indexOf("reject") === 0) {
+                    consentChoice = "reject";
+                    console.log("🟢 Matched: reject");
+                } else if (sMessageLower === "3" || sMessageLower === "local ai" ||
+                           sMessageLower === "local_ai" || sMessageLower === "localai" ||
+                           sMessageLower.indexOf("local") === 0) {
+                    consentChoice = "local_ai";
+                    console.log("🟢 Matched: local_ai");
+                } else {
+                    console.log("🔴 NO MATCH for consent choice!");
+                }
+
+                if (consentChoice) {
+                    console.log("✅ Consent choice detected:", consentChoice);
+                    console.log("✅ Calling _submitConsentResponse with:", {
+                        consent_id: this._pendingConsent.consent_id,
+                        choice: consentChoice,
+                        stream_id: this._currentStreamId
+                    });
+
+                    // Clear input
+                    oModel.setProperty("/currentMessage", "");
+
+                    // Add user's choice message
+                    var aMessages = oModel.getProperty("/messages");
+                    var choiceLabel = consentChoice === "approve_anyway" ? "Approve Anyway (Option 1)" : 
+                                    consentChoice === "reject" ? "Reject (Option 2)" :
+                                    "Use Local AI (Option 3)";
+                    aMessages.push({
+                        type: "user",
+                        content: "<p>✓ Selected: <strong>" + choiceLabel + "</strong></p>",
+                        timestamp: new Date().toLocaleTimeString(),
+                        status: "complete"
+                    });
+                    oModel.setProperty("/messages", aMessages);
+                    this._scrollToBottom();
+
+                    // Submit consent via existing endpoint
+                    console.log("📤 About to call _submitConsentResponse...");
+                    this._submitConsentResponse(this._pendingConsent.consent_id, consentChoice, "");
+                    console.log("✅ _submitConsentResponse called, clearing _pendingConsent");
+                    this._pendingConsent = null;
+                    return;
+                } else {
+                    console.warn("🔴 No valid consent choice detected from input:", sMessage);
+                }
             }
 
             // CRITICAL FIX: Check if there's a pending file upload awaiting choice
@@ -344,26 +418,79 @@ sap.ui.define([
 
             console.log("Uploading file with sessionId:", sessionId, "storage_type:", storageType);
 
+            // Generate stream_id
+            var streamId = this._generateStreamId();
+            console.log("Generated stream_id for HTTP streaming:", streamId);
+            
+            // CRITICAL: Store stream_id for consent response
+            this._currentStreamId = streamId;
+            console.log("✅ Stored stream_id in this._currentStreamId:", this._currentStreamId);
+
             // Create FormData
             var oFormData = new FormData();
             oFormData.append("file", oFile);
             oFormData.append("storage_type", storageType);
             oFormData.append("session_id", sessionId);
+            oFormData.append("stream_id", streamId);
 
-            // Upload using Fetch API
+            // Upload using Fetch API with streaming response
             fetch("/api/upload", {
                 method: "POST",
                 body: oFormData,
-                credentials: "same-origin" // Include cookies for authentication
+                credentials: "same-origin"
             })
             .then(function(response) {
                 if (!response.ok) {
                     throw new Error("Upload failed with status: " + response.status);
                 }
-                return response.json();
-            }.bind(this))
-            .then(function(oData) {
-                this._handleUploadSuccess(oData, oFile.name);
+                
+                // Get the readable stream
+                var reader = response.body.getReader();
+                var decoder = new TextDecoder();
+                var buffer = "";
+                
+                // Process stream chunks
+                var processChunk = function() {
+                    return reader.read().then(function(result) {
+                        if (result.done) {
+                            console.log("✓ Stream complete");
+                            // Clean up
+                            oModel.setProperty("/isUploading", false);
+                            return;
+                        }
+                        
+                        // Decode chunk and add to buffer
+                        buffer += decoder.decode(result.value, {stream: true});
+                        
+                        // Process complete lines (NDJSON format)
+                        var lines = buffer.split('\n');
+                        buffer = lines.pop(); // Keep incomplete line in buffer
+                        
+                        lines.forEach(function(line) {
+                            if (line.trim()) {
+                                try {
+                                    // Strip SSE "data: " prefix if present
+                                    var jsonLine = line.trim();
+                                    if (jsonLine.startsWith('data: ')) {
+                                        jsonLine = jsonLine.substring(6); // Remove "data: " prefix
+                                    }
+                                    var event = JSON.parse(jsonLine);
+                                    console.log("📥 Stream event:", event);
+                                    this._handleProgressEvent(event);
+                                } catch (e) {
+                                    console.error("Error parsing stream chunk:", e);
+                                }
+                            }
+                        }.bind(this));
+                        
+                        // Read next chunk
+                        return processChunk();
+                    }.bind(this));
+                }.bind(this);
+                
+                // Start processing
+                return processChunk();
+                
             }.bind(this))
             .catch(function(oError) {
                 this._handleUploadError(oError);
@@ -376,85 +503,335 @@ sap.ui.define([
             }.bind(this));
         },
 
-        _handleUploadSuccess: function (oResponse) {
+        _handleProgressEvent: function(event) {
+            console.log("📥 Progress event received:", event.type, event);
+            
             var oModel = this.getModel("app");
             var aMessages = oModel.getProperty("/messages");
 
-            // Remove the "uploading" message
-            if (aMessages.length > 0 && aMessages[aMessages.length - 1].status === "processing") {
-                aMessages.pop();
+            // Handle user consent required events - CHAT-BASED (v1.0.91)
+            if (event.type === "user_consent_required") {
+                console.log("🔔 User consent required:", event.consent_id);
+                console.log("🔔 Current stream_id:", this._currentStreamId);
+                this._showConsentInChat(event);
+                return;
+            } else if (event.type === "user_consent_received") {
+                console.log("✅ User consent received:", event.user_choice);
+                this._addAgentMessage("✅ Response received, processing...", "System");
+                return;
+            } else if (event.type === "user_consent_timeout") {
+                console.log("⏱️ User consent timeout");
+                this._addAgentMessage("⏱️ " + event.message, "System");
+                return;
             }
 
-            if (oResponse.success) {
-                // Success - add confirmation message
-                var sContent = "<p>✅ <strong>File uploaded successfully!</strong></p>" +
-                              "<p><strong>File:</strong> " + this._escapeHtml(oResponse.filename) + "</p>" +
-                              "<p><strong>Size:</strong> " + this._formatFileSize(oResponse.file_size) + "</p>" +
-                              "<p><strong>Type:</strong> " + oResponse.file_type + "</p>";
+            // NEW: Consolidated progress message handling for agent_activity and stage_progress
+            if (event.type === "agent_activity" || event.type === "stage_progress") {
+                this._handleConsolidatedProgress(event);
+                return;
+            }
 
-                // Add document ID or session ID based on storage type
-                if (oResponse.storage_type === "session_only") {
-                    sContent += "<p><strong>Storage:</strong> <span style='color: #FFA500;'>🟡 Session Only</span></p>" +
-                               "<p><strong>Session ID:</strong> <code>" + oResponse.session_id + "</code></p>";
-                } else if (oResponse.doc_id) {
-                    sContent += "<p><strong>Storage:</strong> <span style='color: #4CAF50;'>🟢 Embedded</span></p>" +
-                               "<p><strong>Document ID:</strong> <code>" + oResponse.doc_id + "</code></p>";
-                }
-
-                sContent += "<p style='color: #2196F3;'><em>" + oResponse.message + "</em></p>";
-
+            // Handle legacy agent_message events - add to chat
+            if (event.type === "agent_message") {
+                console.log("💬 Agent message:", event.agent, "-", event.message);
+                
+                // Check if this is a terminal event (has stage: 'final' or 'error')
+                var isTerminal = (event.stage === "final" || event.stage === "error");
+                
+                // Add message to chat
                 aMessages.push({
                     type: "agent",
-                    agentName: "Document Manager",
-                    agentType: "document",
-                    content: sContent,
+                    agentName: event.agent || "System",
+                    agentType: "a2a",
+                    content: "<p>" + event.message + "</p>",
                     timestamp: new Date().toLocaleTimeString(),
-                    status: "complete",
-                    metadata: {
-                        doc_id: oResponse.doc_id,
-                        session_id: oResponse.session_id,
-                        storage_type: oResponse.storage_type,
-                        filename: oResponse.filename
+                    status: "complete"
+                });
+                
+                oModel.setProperty("/messages", aMessages);
+                this._scrollToBottom();
+
+                // If this is a terminal event, clean up
+                if (isTerminal) {
+                    console.log("🏁 Terminal event detected, cleaning up");
+                    oModel.setProperty("/isUploading", false);
+                    
+                    // Remove "uploading" message if still there
+                    if (aMessages.length > 1 && aMessages[aMessages.length - 2].status === "processing" &&
+                        aMessages[aMessages.length - 2].content.indexOf("Uploading") > -1) {
+                        aMessages.splice(aMessages.length - 2, 1);
+                        oModel.setProperty("/messages", aMessages);
                     }
-                });
-
-                // CRITICAL FIX: Update model's sessionId with the one from backend
-                // This ensures subsequent chat messages use the same session_id as the uploaded document
-                if (oResponse.session_id) {
-                    oModel.setProperty("/sessionId", oResponse.session_id);
-                    console.log("Updated sessionId to:", oResponse.session_id);
                 }
+            }
+        },
 
-                // Add document to active documents (NEW - Phase 1)
-                var aActiveDocuments = oModel.getProperty("/activeDocuments") || [];
-                aActiveDocuments.push({
-                    doc_id: oResponse.doc_id || null,
-                    session_id: oResponse.session_id || null,
-                    name: oResponse.filename,
-                    type: oResponse.file_type,
-                    size: oResponse.file_size,
-                    status: oResponse.status,
-                    storage_type: oResponse.storage_type || "embedded"  // "session_only" or "embedded"
-                });
-                oModel.setProperty("/activeDocuments", aActiveDocuments);
-
-                this.showMessageToast("✅ File uploaded: " + oResponse.filename);
-            } else {
-                // Error in response
-                var sErrorMsg = oResponse.message || "Upload failed";
+        _handleConsolidatedProgress: function(event) {
+            console.log("🔄 Consolidated progress:", event.type, event);
+            
+            var oModel = this.getModel("app");
+            var aMessages = oModel.getProperty("/messages");
+            var hasActiveProgress = (this._activeProgressMessageIndex !== null);
+            var progressMessage = hasActiveProgress ? aMessages[this._activeProgressMessageIndex] : null;
+            
+            // Format the new progress line
+            var newLine = this._formatProgressLine(event);
+            
+            // Check if this is a terminal event (v1.0.155 - check event.stage for proper detection)
+            var isTerminal = (event.stage === "final" || event.stage === "error" || event.stage === "rejected" ||
+                            event.status === "complete" || event.status === "error" || event.status === "rejected");
+            
+            if (!hasActiveProgress) {
+                // Create initial consolidated progress message
+                console.log("📝 Creating new consolidated progress message");
                 aMessages.push({
                     type: "agent",
-                    agentName: "System",
-                    agentType: "system",
-                    content: "<p>❌ <strong>Upload failed</strong></p><p>" + this._escapeHtml(sErrorMsg) + "</p>",
+                    agentName: "Processing Status",
+                    agentType: "progress_live",
+                    content: "<div style='font-family: monospace; background: #f5f5f5; padding: 10px; border-radius: 5px;'>" + newLine + "</div>",
                     timestamp: new Date().toLocaleTimeString(),
-                    status: "error"
+                    status: isTerminal ? (event.status || "complete") : "processing"
                 });
-                this.showMessageToast("❌ " + sErrorMsg, "Error");
+                this._activeProgressMessageIndex = aMessages.length - 1;
+                console.log("✅ Progress message created at index:", this._activeProgressMessageIndex);
+            } else {
+                // Append to existing progress message
+                console.log("📝 Appending to existing progress message at index:", this._activeProgressMessageIndex);
+                
+                // Extract content div and append new line
+                var currentContent = progressMessage.content;
+                var insertPosition = currentContent.lastIndexOf("</div>");
+                progressMessage.content = currentContent.substring(0, insertPosition) + newLine + "</div>";
+                
+                console.log("✅ Progress line appended");
             }
+            
+            // Handle terminal events (v1.0.155 - properly update status field)
+            if (isTerminal && hasActiveProgress) {
+                console.log("🏁 Terminal event, finalizing progress message");
+                // v1.0.155: Properly set status based on event.status or event.stage
+                var finalStatus = "complete";
+                if (event.status === "error" || event.stage === "error") {
+                    finalStatus = "error";
+                } else if (event.status === "rejected" || event.stage === "rejected") {
+                    finalStatus = "rejected";
+                }
+                progressMessage.status = finalStatus;
+                console.log("✅ Final status set to:", finalStatus);
+                
+                this._activeProgressMessageIndex = null;
+                oModel.setProperty("/isUploading", false);
+                
+                // Remove "uploading" message if still there
+                if (aMessages.length > 1 && aMessages[aMessages.length - 2].status === "processing" &&
+                    aMessages[aMessages.length - 2].content.indexOf("Uploading") > -1) {
+                    aMessages.splice(aMessages.length - 2, 1);
+                    // Adjust active progress index if needed
+                    if (this._activeProgressMessageIndex !== null && this._activeProgressMessageIndex > aMessages.length - 2) {
+                        this._activeProgressMessageIndex--;
+                    }
+                }
+            }
+            
+            oModel.setProperty("/messages", aMessages);
+            this._scrollToBottom();
+        },
+
+        _formatProgressLine: function(event) {
+            var icon = this._getProgressIcon(event);
+            var message = event.message || "";
+            var agentName = event.agent || (event.type === "stage_progress" ? "System" : "Agent");
+            
+            // Add special formatting for terminal events
+            if (event.status === "complete" || event.status === "error" || event.status === "rejected") {
+                return "<p style='margin: 5px 0; font-weight: bold; color: " + 
+                       (event.status === "complete" ? "#2b7d2b" : "#d32f2f") + ";'>" + 
+                       icon + " <strong>" + agentName + ":</strong> " + message + "</p>";
+            }
+            
+            return "<p style='margin: 5px 0;'>" + icon + " <strong>" + agentName + ":</strong> " + message + "</p>";
+        },
+
+        _getProgressIcon: function(event) {
+            if (event.status === "complete") {
+                return "✅";
+            } else if (event.status === "error") {
+                return "❌";
+            } else if (event.status === "rejected") {
+                return "⚠️";
+            }
+            
+            var message = event.message || "";
+            if (message.indexOf("Decision:") > -1 || message.indexOf("APPROVED") > -1) {
+                return "✅";
+            } else if (message.indexOf("REJECTED") > -1) {
+                return "🚫";
+            } else if (message.indexOf("Analyzing") > -1 || message.indexOf("processing") > -1) {
+                return "🔍";
+            } else if (message.indexOf("Extracting") > -1 || message.indexOf("Reading") > -1) {
+                return "📄";
+            } else if (event.type === "stage_progress") {
+                return "📊";
+            }
+            
+            return "🤖";
+        },
+
+
+        _showConsentInChat: function(data) {
+            console.log("🔵 _showConsentInChat called with data:", data);
+            
+            // Store consent details for processing (v1.0.105 - 3 options)
+            this._pendingConsent = {
+                consent_id: data.consent_id,
+                message: data.message,
+                options: data.options
+            };
+            
+            console.log("✅ _pendingConsent set:", this._pendingConsent);
+            console.log("✅ Current stream_id:", this._currentStreamId);
+
+            var oModel = this.getModel("app");
+            var aMessages = oModel.getProperty("/messages");
+
+            // Add consent request to chat with 3 options
+            var sContent = "<div style='background: linear-gradient(135deg, #FF6B6B 0%, #C92A2A 100%); padding: 20px; border-radius: 10px; color: white; margin: 10px 0;'>" +
+                          "<p style='margin: 0 0 10px 0;'><strong>⚠️ Copyright Detected - User Decision Required</strong></p>" +
+                          "<p style='margin: 5px 0 15px 0; opacity: 0.9;'>" + this._escapeHtml(data.message || "Third-party copyright material detected in your document.") + "</p>" +
+                          "<hr style='border: 0; border-top: 1px solid rgba(255,255,255,0.3); margin: 15px 0;'/>" +
+                          "<p style='margin: 15px 0 10px 0; font-size: 15px;'><strong>🤖 Please choose how to proceed:</strong></p>" +
+                          "<div style='background: rgba(255,255,255,0.15); padding: 15px; border-radius: 8px; margin: 15px 0;'>" +
+                          "<p style='margin: 0 0 10px 0; font-size: 18px;'><strong>Type one of the following:</strong></p>" +
+                          "<p style='margin: 10px 0; padding: 10px; background: #4CAF50; border-radius: 5px; font-size: 16px;'>" +
+                          "<strong>1</strong> or <strong>approve</strong> - ✅ Approve Anyway (AI Core)</p>" +
+                          "<p style='margin: 10px 0; padding: 10px; background: #F44336; border-radius: 5px; font-size: 16px;'>" +
+                          "<strong>2</strong> or <strong>reject</strong> - ❌ Reject Document</p>" +
+                          "<p style='margin: 10px 0; padding: 10px; background: #2196F3; border-radius: 5px; font-size: 16px;'>" +
+                          "<strong>3</strong> or <strong>local ai</strong> - 🔒 Use Local AI (Ollama)</p>" +
+                          "</div>" +
+                          "<div style='background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; margin-top: 15px; font-size: 13px;'>" +
+                          "<p style='margin: 0 0 8px 0;'><strong>Option 1 - Approve Anyway:</strong><br/>" +
+                          "Process with AI Core despite copyright detection</p>" +
+                          "<p style='margin: 8px 0;'><strong>Option 2 - Reject:</strong><br/>" +
+                          "Cancel document processing</p>" +
+                          "<p style='margin: 0;'><strong>Option 3 - Use Local AI:</strong><br/>" +
+                          "Process with on-premise Ollama models for privacy</p>" +
+                          "</div>" +
+                          "</div>";
+
+            aMessages.push({
+                type: "agent",
+                agentName: "GateKeeper Agent",
+                agentType: "gatekeeper",
+                content: sContent,
+                timestamp: new Date().toLocaleTimeString(),
+                status: "awaiting_consent"
+            });
 
             oModel.setProperty("/messages", aMessages);
-            oModel.setProperty("/isUploading", false);
+            this._scrollToBottom();
+
+            console.log("✅ Consent request displayed in chat with 3 options, awaiting user input");
+        },
+
+        _submitConsentResponse: function(consentId, userChoice, userReason) {
+            console.log("🔵 _submitConsentResponse CALLED!");
+            console.log("🔵 Parameters:", {
+                consentId: consentId,
+                userChoice: userChoice,
+                userReason: userReason
+            });
+            console.log("🔵 this._currentStreamId:", this._currentStreamId);
+            
+            var that = this;
+
+            // Show processing message
+            this._addAgentMessage("📤 Submitting your response...", "System");
+
+            // v1.0.116: Include stream_id to connect consent response to waiting upload stream
+            var streamId = this._currentStreamId;
+            if (!streamId) {
+                console.error("🔴 ERROR: No stream_id available for consent response!");
+                this._addAgentMessage("❌ Error: No active upload stream found", "System");
+                return;
+            }
+
+            var requestPayload = {
+                consent_id: consentId,
+                user_choice: userChoice,
+                user_reason: userReason || "",
+                stream_id: streamId
+            };
+
+            console.log("📤 Submitting consent with payload:", requestPayload);
+            console.log("📤 About to call fetch /consent/respond (separate route to avoid HTTP/2 queueing)...");
+
+            // Create timeout promise
+            var timeoutPromise = new Promise(function(resolve, reject) {
+                setTimeout(function() {
+                    reject(new Error("Request timeout after 10 seconds"));
+                }, 10000);
+            });
+
+            // Race between fetch and timeout
+            Promise.race([
+                fetch("/consent/respond", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(requestPayload)
+                }),
+                timeoutPromise
+            ])
+            .then(function(response) {
+                console.log("✅ Fetch response received, status:", response.status);
+                console.log("✅ Response object:", response);
+                console.log("✅ Response headers:", response.headers);
+
+                if (response.status === 202 || response.status === 200) {
+                    console.log("✅ Consent successfully accepted");
+                    that._addAgentMessage("✅ Consent recorded, processing document...", "System");
+                    return response.json().then(function(data) {
+                        console.log("✅ Response data:", data);
+                    });
+                } else {
+                    console.error("🔴 Unexpected status:", response.status);
+                    return response.text().then(function(text) {
+                        console.error("🔴 Response text:", text);
+                        try {
+                            var data = JSON.parse(text);
+                            throw new Error(data.error || "Failed to submit consent");
+                        } catch (e) {
+                            throw new Error("Failed to submit consent: " + text);
+                        }
+                    });
+                }
+            })
+            .catch(function(error) {
+                console.error("🔴 Fetch CATCH block - error:", error);
+                console.error("🔴 Error message:", error.message);
+                console.error("🔴 Error stack:", error.stack);
+                that._addAgentMessage("❌ Error: " + error.message, "System");
+            });
+
+            console.log("✅ Fetch call initiated, waiting for response...");
+        },
+
+        _addAgentMessage: function(message, agentName) {
+            var oModel = this.getModel("app");
+            var aMessages = oModel.getProperty("/messages");
+
+            aMessages.push({
+                type: "agent",
+                agentName: agentName || "System",
+                agentType: "system",
+                content: "<p>" + message + "</p>",
+                timestamp: new Date().toLocaleTimeString(),
+                status: "complete"
+            });
+
+            oModel.setProperty("/messages", aMessages);
             this._scrollToBottom();
         },
 
@@ -499,6 +876,11 @@ sap.ui.define([
                     v = c === 'x' ? r : (r & 0x3 | 0x8);
                 return v.toString(16);
             });
+        },
+
+        _generateStreamId: function () {
+            // Generate unique stream ID for progress tracking
+            return 'stream-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
         },
 
         onVoiceInput: function () {

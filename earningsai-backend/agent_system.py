@@ -21,12 +21,14 @@ import operator
 from logger_setup import get_logger
 import json
 from datetime import datetime
+from agents.supervisor_agent import SupervisorAgent
 
 logger = get_logger()
 
 # ============================================================================
 # AGENT STATE DEFINITION
 # ============================================================================
+
 
 class AgentState(TypedDict):
     """
@@ -47,11 +49,13 @@ class AgentState(TypedDict):
     documents: Annotated[List[Document], operator.add]  # Retrieved docs
     transcript_context: Optional[str]  # Transcript-specific data
     excel_context: Optional[str]  # Excel-specific data
-    sources_metadata: Annotated[List[Dict[str, Any]], operator.add]  # Source tracking
+    sources_metadata: Annotated[List[Dict[str, Any]],
+                                operator.add]  # Source tracking
 
     # Session documents (NEW - for Phase 1 & 2)
     uploaded_document: Optional[Dict[str, Any]]  # Document being uploaded
-    session_documents: Annotated[List[Document], operator.add]  # Session-only docs
+    session_documents: Annotated[List[Document],
+                                 operator.add]  # Session-only docs
     user_preference: Optional[str]  # "embeddings" or "session_only"
     session_id: Optional[str]  # Session identifier
 
@@ -68,6 +72,14 @@ class AgentState(TypedDict):
     # Agent communication
     messages: Annotated[List[BaseMessage], operator.add]
     next_agent: Optional[str]  # Which agent to call next
+
+    # A2A Integration (NEW - Phase 1)
+    # Agents discovered via A2A
+    discovered_agents: Optional[List[Dict[str, Any]]]
+    # Capability to request from external agent
+    external_capability: Optional[str]
+    # Result from external agent
+    external_agent_result: Optional[Dict[str, Any]]
 
     # Metadata
     processing_time_ms: float
@@ -123,12 +135,14 @@ class AgentTools:
                 return {"documents": [], "error": f"Store {store_type} not initialized"}
 
             # Create retriever
-            retriever = store.as_retriever(search_kwargs={"k": k}, search_type="similarity")
+            retriever = store.as_retriever(
+                search_kwargs={"k": k}, search_type="similarity")
 
             # Fetch context
             context = fetch_context(retriever, query, k=k)
 
-            logger.info(f"🔍 Vector search completed: {store_type}, query='{query[:50]}...', results={len(context)}")
+            logger.info(
+                f"🔍 Vector search completed: {store_type}, query='{query[:50]}...', results={len(context)}")
 
             return {
                 "context": context,
@@ -155,7 +169,8 @@ class AgentTools:
         from Dublin_Core.metadata_fetch import DublinCoreMetadataReader
 
         try:
-            metadata = DublinCoreMetadataReader.get_metadata_by_filename(filename)
+            metadata = DublinCoreMetadataReader.get_metadata_by_filename(
+                filename)
 
             if not metadata:
                 return {
@@ -166,7 +181,8 @@ class AgentTools:
 
             # Check required fields
             required_fields = ["TITLE", "CREATOR", "SUBJECT", "DOCUMENT_DATE"]
-            missing_fields = [f for f in required_fields if not metadata.get(f)]
+            missing_fields = [
+                f for f in required_fields if not metadata.get(f)]
 
             validation_result = {
                 "valid": len(missing_fields) == 0,
@@ -176,11 +192,13 @@ class AgentTools:
                 "quality_score": 1.0 - (len(missing_fields) / len(required_fields))
             }
 
-            logger.info(f"✅ Document validated: {filename}, quality={validation_result['quality_score']:.2f}")
+            logger.info(
+                f"✅ Document validated: {filename}, quality={validation_result['quality_score']:.2f}")
             return validation_result
 
         except Exception as e:
-            logger.error(f"❌ Metadata validation failed for {filename}: {str(e)}")
+            logger.error(
+                f"❌ Metadata validation failed for {filename}: {str(e)}")
             return {
                 "valid": False,
                 "reason": str(e),
@@ -252,12 +270,14 @@ class AgentTools:
         if "freshness" in checks:
             # Check if data mentions recent quarters
             current_year = datetime.now().year
-            is_fresh = str(current_year) in str(data) or str(current_year - 1) in str(data)
+            is_fresh = str(current_year) in str(
+                data) or str(current_year - 1) in str(data)
             results["checks"]["freshness"] = is_fresh
             if not is_fresh:
                 results["issues"].append("Data may be outdated")
 
-        logger.info(f"✓ Quality check: {results['passed']}, issues={len(results['issues'])}")
+        logger.info(
+            f"✓ Quality check: {results['passed']}, issues={len(results['issues'])}")
         return results
 
     @staticmethod
@@ -275,15 +295,107 @@ class AgentTools:
         """
         try:
             # DEBUG: Log session_storage state
-            logger.info(f"🔍 DEBUG: session_storage keys: {list(AgentTools.session_storage.keys())}")
-            logger.info(f"🔍 DEBUG: session_storage id: {id(AgentTools.session_storage)}")
+            logger.info(
+                f"🔍 DEBUG: session_storage keys: {list(AgentTools.session_storage.keys())}")
+            logger.info(
+                f"🔍 DEBUG: session_storage id: {id(AgentTools.session_storage)}")
             logger.info(f"🔍 DEBUG: Looking for session_id: {session_id}")
 
             session_docs = AgentTools.session_storage.get(session_id, [])
 
+            # CRITICAL FIX: If not in memory, load from disk
             if not session_docs:
-                logger.info(f"📂 No session documents found for session {session_id}")
-                logger.info(f"📂 DEBUG: Available sessions: {list(AgentTools.session_storage.keys())}")
+                logger.info(
+                    f"📂 No session documents in memory for session {session_id}")
+                logger.info(
+                    f"📂 Attempting to load from disk: /tmp/session_files/")
+
+                # Load from disk
+                import os
+                import glob
+                from langchain.schema import Document
+
+                temp_dir = "/tmp/session_files"
+                pattern = os.path.join(temp_dir, f"session_{session_id}_*")
+                session_files = glob.glob(pattern)
+
+                logger.info(
+                    f"📂 Found {len(session_files)} files on disk for session {session_id}")
+
+                if session_files:
+                    # Load files into memory
+                    for file_path in session_files:
+                        try:
+                            filename = os.path.basename(file_path).replace(
+                                f"session_{session_id}_", "")
+
+                            # Read file content
+                            with open(file_path, 'rb') as f:
+                                file_content = f.read()
+
+                            # Extract text based on file type
+                            file_ext = os.path.splitext(filename)[1].lower()
+                            text_content = ""
+
+                            if file_ext == '.pdf':
+                                import io
+                                from PyPDF2 import PdfReader
+                                pdf_reader = PdfReader(
+                                    io.BytesIO(file_content))
+                                text_content = "\n\n".join(
+                                    [page.extract_text() for page in pdf_reader.pages])
+                            elif file_ext == '.txt':
+                                text_content = file_content.decode('utf-8')
+                            elif file_ext in ['.doc', '.docx']:
+                                import io
+                                import docx
+                                doc = docx.Document(io.BytesIO(file_content))
+                                text_content = "\n\n".join(
+                                    [paragraph.text for paragraph in doc.paragraphs])
+                            else:
+                                text_content = f"File: {filename} (content extraction not supported for {file_ext})"
+
+                            # Create Document object with original file bytes for promotion
+                            doc = Document(
+                                page_content=text_content,
+                                metadata={
+                                    "filename": filename,
+                                    "file_type": file_ext.lstrip('.'),
+                                    "file_size": len(file_content),
+                                    "session_id": session_id,
+                                    "storage_type": "session_only",
+                                    "file_path": file_path,
+                                    "file_content_bytes": file_content  # CRITICAL: Store original bytes for promotion
+                                }
+                            )
+
+                            session_docs.append(doc)
+                            logger.info(
+                                f"✅ Loaded from disk: {filename} ({len(text_content)} chars)")
+
+                        except Exception as e:
+                            logger.error(
+                                f"❌ Failed to load file {file_path}: {str(e)}")
+                            continue
+
+                    # Store in memory for future requests
+                    if session_docs:
+                        AgentTools.session_storage[session_id] = session_docs
+                        logger.info(
+                            f"💾 Cached {len(session_docs)} documents in memory for session {session_id}")
+                else:
+                    logger.info(
+                        f"📂 No files found on disk for session {session_id}")
+                    return {
+                        "documents": [],
+                        "session_id": session_id,
+                        "query": query,
+                        "results_count": 0
+                    }
+
+            if not session_docs:
+                logger.info(
+                    f"📂 No session documents found (memory or disk) for session {session_id}")
                 return {
                     "documents": [],
                     "session_id": session_id,
@@ -298,7 +410,8 @@ class AgentTools:
             for doc in session_docs:
                 content = doc.page_content.lower()
                 # Simple scoring: count keyword matches
-                score = sum(1 for word in query_lower.split() if word in content)
+                score = sum(1 for word in query_lower.split()
+                            if word in content)
                 if score > 0:
                     results.append((doc, score))
 
@@ -306,7 +419,8 @@ class AgentTools:
             results.sort(key=lambda x: x[1], reverse=True)
             top_docs = [doc for doc, _ in results[:k]]
 
-            logger.info(f"🔍 Session search: session={session_id}, query='{query[:50]}...', results={len(top_docs)}")
+            logger.info(
+                f"🔍 Session search: session={session_id}, query='{query[:50]}...', results={len(top_docs)}")
 
             return {
                 "documents": top_docs,
@@ -333,8 +447,10 @@ class AgentTools:
         """
         try:
             # DEBUG: Log storage state BEFORE
-            logger.info(f"💾 DEBUG BEFORE STORE: session_storage id: {id(AgentTools.session_storage)}")
-            logger.info(f"💾 DEBUG BEFORE STORE: Existing keys: {list(AgentTools.session_storage.keys())}")
+            logger.info(
+                f"💾 DEBUG BEFORE STORE: session_storage id: {id(AgentTools.session_storage)}")
+            logger.info(
+                f"💾 DEBUG BEFORE STORE: Existing keys: {list(AgentTools.session_storage.keys())}")
 
             if session_id not in AgentTools.session_storage:
                 AgentTools.session_storage[session_id] = []
@@ -342,9 +458,12 @@ class AgentTools:
             AgentTools.session_storage[session_id].append(document)
 
             # DEBUG: Log storage state AFTER
-            logger.info(f"💾 DEBUG AFTER STORE: session_storage id: {id(AgentTools.session_storage)}")
-            logger.info(f"💾 DEBUG AFTER STORE: Keys: {list(AgentTools.session_storage.keys())}")
-            logger.info(f"📂 Stored session document: session={session_id}, total={len(AgentTools.session_storage[session_id])}")
+            logger.info(
+                f"💾 DEBUG AFTER STORE: session_storage id: {id(AgentTools.session_storage)}")
+            logger.info(
+                f"💾 DEBUG AFTER STORE: Keys: {list(AgentTools.session_storage.keys())}")
+            logger.info(
+                f"📂 Stored session document: session={session_id}, total={len(AgentTools.session_storage[session_id])}")
             return True
 
         except Exception as e:
@@ -363,8 +482,10 @@ class AgentTools:
             List of documents
         """
         # DEBUG: Log retrieval
-        logger.info(f"🔍 GET_SESSION_DOCS: session_storage id: {id(AgentTools.session_storage)}")
-        logger.info(f"🔍 GET_SESSION_DOCS: Available keys: {list(AgentTools.session_storage.keys())}")
+        logger.info(
+            f"🔍 GET_SESSION_DOCS: session_storage id: {id(AgentTools.session_storage)}")
+        logger.info(
+            f"🔍 GET_SESSION_DOCS: Available keys: {list(AgentTools.session_storage.keys())}")
         logger.info(f"🔍 GET_SESSION_DOCS: Looking for: {session_id}")
 
         docs = AgentTools.session_storage.get(session_id, [])
@@ -418,6 +539,22 @@ def detect_save_intent(query: str) -> Dict[str, Any]:
 
 
 # ============================================================================
+# SUPERVISOR SINGLETON
+# ============================================================================
+
+_supervisor_instance = None
+
+
+def get_supervisor() -> SupervisorAgent:
+    """Get or create the supervisor agent singleton."""
+    global _supervisor_instance
+    if _supervisor_instance is None:
+        _supervisor_instance = SupervisorAgent(enable_a2a=True)
+        logger.info("✨ Supervisor Agent initialized for agent discovery")
+    return _supervisor_instance
+
+
+# ============================================================================
 # AGENT NODES
 # ============================================================================
 
@@ -440,14 +577,36 @@ def orchestrator_agent(state: AgentState) -> AgentState:
     if not state["agents_used"] or state["agents_used"][-1] != "orchestrator":
         state["agents_used"].append("orchestrator")
 
-    # PHASE 1: Check for document save/promotion intent (NEW)
+    # PHASE 1: Agent Discovery via A2A (NEW)
+    try:
+        supervisor = get_supervisor()
+        if supervisor.enable_a2a:
+            # Discover available agents
+            from a2a.registry import _registry
+            discovered = _registry.list_agents()
+            state["discovered_agents"] = discovered
+            logger.info(f"🔍 Discovered {len(discovered)} agents via A2A")
+
+            # Log discovered capabilities
+            for agent_data in discovered:
+                agent_card = agent_data.get('agentCard', {})
+                agent_id = agent_card.get('id', 'unknown')
+                capabilities = [cap.get('name')
+                                for cap in agent_card.get('capabilities', [])]
+                logger.info(
+                    f"   - Agent: {agent_id}, Capabilities: {capabilities}")
+    except Exception as e:
+        logger.warning(f"Agent discovery failed: {e}")
+        state["discovered_agents"] = []
+
+    # PHASE 2: Check for document save/promotion intent
     save_intent = detect_save_intent(query)
     if save_intent["has_intent"]:
         logger.info(f"💾 Save intent detected: {save_intent}")
         state["next_agent"] = "document_promoter"
         state["messages"].append(AIMessage(
             content=f"Orchestrator: Detected document save request. "
-                    f"{'With embeddings' if save_intent['wants_embeddings'] else 'Without embeddings'}."
+            f"{'With embeddings' if save_intent['wants_embeddings'] else 'Without embeddings'}."
         ))
         logger.info("→ Routing to Document Promoter Agent")
         return state
@@ -523,10 +682,12 @@ def document_manager_agent(state: AgentState) -> AgentState:
     if not user_preference:
         # User preference not set yet - this should be handled by frontend
         # For now, we'll default to session_only
-        logger.warning("⚠️  No user preference set, defaulting to session_only")
+        logger.warning(
+            "⚠️  No user preference set, defaulting to session_only")
         user_preference = "session_only"
 
-    logger.info(f"📄 Processing document: {filename}, preference: {user_preference}")
+    logger.info(
+        f"📄 Processing document: {filename}, preference: {user_preference}")
 
     if user_preference == "session_only":
         # Store in session (not in vector DB)
@@ -550,7 +711,7 @@ def document_manager_agent(state: AgentState) -> AgentState:
             logger.info(f"✅ Document stored in session: {filename}")
             state["messages"].append(AIMessage(
                 content=f"Document '{filename}' has been stored in your session. "
-                        f"I can answer questions about it now, but it won't be permanently saved."
+                f"I can answer questions about it now, but it won't be permanently saved."
             ))
             # Route to orchestrator to process any query with this document
             state["next_agent"] = "orchestrator"
@@ -565,7 +726,7 @@ def document_manager_agent(state: AgentState) -> AgentState:
         logger.info(f"✅ User chose to create embeddings for: {filename}")
         state["messages"].append(AIMessage(
             content=f"Document '{filename}' will be processed and stored permanently. "
-                    f"This may take a few moments..."
+            f"This may take a few moments..."
         ))
         # In this case, the document is being processed by the upload endpoint
         # We can proceed to answer any query about it
@@ -604,17 +765,20 @@ def research_agent(state: AgentState) -> AgentState:
     all_contexts = []
     sources_used = []
 
-    session_result = AgentTools.search_session_documents(query, session_id, k=5)
+    session_result = AgentTools.search_session_documents(
+        query, session_id, k=5)
     if session_result.get("documents"):
         session_docs = session_result["documents"]
-        session_context = "\n\n".join([doc.page_content for doc in session_docs])
+        session_context = "\n\n".join(
+            [doc.page_content for doc in session_docs])
         all_contexts.append(session_context)
         sources_used.append({
             "store_type": "session_only",
             "query": query,
             "results_count": len(session_docs)
         })
-        logger.info(f"✅ Found {len(session_docs)} session documents - SESSION-ONLY MODE (not searching vector stores)")
+        logger.info(
+            f"✅ Found {len(session_docs)} session documents - SESSION-ONLY MODE (not searching vector stores)")
 
         # CRITICAL FIX: If session documents exist, ONLY use them - do NOT search vector stores
         # This ensures session-only documents remain isolated
@@ -622,7 +786,8 @@ def research_agent(state: AgentState) -> AgentState:
         state["sources_metadata"].extend(sources_used)
 
         assessment = f"Retrieved {len(session_docs)} session-only documents with {len(session_context)} characters."
-        state["messages"].append(AIMessage(content=f"Research Agent: {assessment}"))
+        state["messages"].append(
+            AIMessage(content=f"Research Agent: {assessment}"))
 
         # Route to financial expert for validation
         state["next_agent"] = "financial_expert"
@@ -676,15 +841,18 @@ def research_agent(state: AgentState) -> AgentState:
 
         # Agent's assessment
         assessment = f"Retrieved {len(sources_used)} data sources with {len(research_findings)} characters of context."
-        state["messages"].append(AIMessage(content=f"Research Agent: {assessment}"))
+        state["messages"].append(
+            AIMessage(content=f"Research Agent: {assessment}"))
 
         # Decide next step - ALWAYS route through financial expert for quality validation and confidence scoring
         # This ensures all responses have confidence scores and data quality metrics
         state["next_agent"] = "financial_expert"
-        logger.info("→ Routing to Financial Expert (for data validation and confidence scoring)")
+        logger.info(
+            "→ Routing to Financial Expert (for data validation and confidence scoring)")
     else:
         # No data found
-        state["messages"].append(AIMessage(content="Research Agent: No relevant documents found."))
+        state["messages"].append(
+            AIMessage(content="Research Agent: No relevant documents found."))
         state["error"] = "No documents found for the query"
         state["next_agent"] = "end"
 
@@ -710,7 +878,8 @@ def financial_expert_agent(state: AgentState) -> AgentState:
     research_findings = state.get("research_findings", "")
 
     if not research_findings:
-        state["messages"].append(AIMessage(content="Financial Expert: No data to validate."))
+        state["messages"].append(
+            AIMessage(content="Financial Expert: No data to validate."))
         state["next_agent"] = "report_writer"
         return state
 
@@ -718,7 +887,8 @@ def financial_expert_agent(state: AgentState) -> AgentState:
     metrics = AgentTools.extract_financial_metrics(research_findings)
 
     # Perform quality checks
-    quality = AgentTools.check_data_quality(metrics, ["completeness", "freshness"])
+    quality = AgentTools.check_data_quality(
+        metrics, ["completeness", "freshness"])
 
     # Validation result
     validation_result = {
@@ -736,7 +906,8 @@ def financial_expert_agent(state: AgentState) -> AgentState:
     if quality["issues"]:
         assessment += f" Issues: {', '.join(quality['issues'])}"
 
-    state["messages"].append(AIMessage(content=f"Financial Expert: {assessment}"))
+    state["messages"].append(
+        AIMessage(content=f"Financial Expert: {assessment}"))
 
     # Next step: always go to report writer after validation
     state["next_agent"] = "report_writer"
@@ -793,10 +964,12 @@ def report_writer_agent(state: AgentState) -> AgentState:
     # Generate report
     try:
         report = execute_final_analysis(integrated_prompt)
-        formatted_report = data_formatter(report, "", None)  # No excel or images for now
+        formatted_report = data_formatter(
+            report, "", None)  # No excel or images for now
 
         state["report_draft"] = formatted_report
-        state["messages"].append(AIMessage(content="Report Writer: Draft report completed."))
+        state["messages"].append(
+            AIMessage(content="Report Writer: Draft report completed."))
 
         # Decide if critique is needed
         confidence = state.get("confidence_score") or 0.7
@@ -858,17 +1031,83 @@ def critic_agent(state: AgentState) -> AgentState:
     state["critique_feedback"] = json.dumps(critique)
 
     if critique["approved"]:
-        state["messages"].append(AIMessage(content="Critic: Report approved for delivery."))
+        state["messages"].append(
+            AIMessage(content="Critic: Report approved for delivery."))
         state["final_response"] = report_draft
         state["next_agent"] = "end"
     else:
         # In a full implementation, would route back to report_writer for revision
         # For now, we'll approve with warnings
-        state["messages"].append(AIMessage(content=f"Critic: Report has issues but proceeding: {', '.join(issues)}"))
+        state["messages"].append(AIMessage(
+            content=f"Critic: Report has issues but proceeding: {', '.join(issues)}"))
         state["final_response"] = report_draft
         state["next_agent"] = "end"
 
     logger.info("→ Ending workflow")
+    return state
+
+
+def external_agent_node(state: AgentState) -> AgentState:
+    """
+    External Agent Node: Calls external agents via A2A protocol.
+
+    This node:
+    - Gets the capability needed from state
+    - Calls SupervisorAgent to execute A2A call
+    - Stores result in state
+    - Routes to next agent
+    """
+    logger.info("🌐 EXTERNAL AGENT NODE: Calling external agent via A2A")
+
+    # Only append if not already the last agent
+    if not state["agents_used"] or state["agents_used"][-1] != "external_agent":
+        state["agents_used"].append("external_agent")
+
+    capability = state.get("external_capability")
+    if not capability:
+        logger.error("No external capability specified")
+        state["next_agent"] = "report_writer"
+        return state
+
+    try:
+        supervisor = get_supervisor()
+
+        # Prepare state-like object for supervisor (it expects ConversationState format)
+        temp_state = {
+            "user_query": state["user_query"],
+            "uploaded_documents": [],
+            "intermediate_results": {
+                "research_findings": state.get("research_findings"),
+                "financial_validation": state.get("financial_validation")
+            },
+            "external_capability": capability
+        }
+
+        # Call external agent via supervisor
+        result_state = supervisor.call_external_agent(temp_state)
+
+        # Extract result
+        external_result = result_state.get(
+            "intermediate_results", {}).get("external_agent")
+        if external_result:
+            state["external_agent_result"] = external_result
+            logger.info(f"✅ External agent call successful: {capability}")
+            state["messages"].append(AIMessage(
+                content=f"External Agent: Received response for {capability}"
+            ))
+        else:
+            logger.warning(
+                f"External agent call returned no result for {capability}")
+
+    except Exception as e:
+        logger.error(f"❌ External agent call failed: {str(e)}")
+        state["messages"].append(AIMessage(
+            content=f"External Agent: Call failed - {str(e)}"
+        ))
+
+    # Always route to report_writer after external agent
+    state["next_agent"] = "report_writer"
+    logger.info("→ Routing to Report Writer")
     return state
 
 
@@ -883,7 +1122,8 @@ def document_promoter_agent(state: AgentState) -> AgentState:
     - Promotes to DB with or without embeddings
     - Provides conversational feedback
     """
-    logger.info("💾 DOCUMENT PROMOTER AGENT: Promoting session document to permanent storage")
+    logger.info(
+        "💾 DOCUMENT PROMOTER AGENT: Promoting session document to permanent storage")
 
     # Only append if not already the last agent
     if not state["agents_used"] or state["agents_used"][-1] != "document_promoter":
@@ -896,7 +1136,8 @@ def document_promoter_agent(state: AgentState) -> AgentState:
     save_intent = detect_save_intent(query)
     wants_embeddings = save_intent["wants_embeddings"]
 
-    logger.info(f"📋 Save intent: embeddings={wants_embeddings}, keywords={save_intent['detected_keywords']}")
+    logger.info(
+        f"📋 Save intent: embeddings={wants_embeddings}, keywords={save_intent['detected_keywords']}")
 
     # Get session documents
     session_docs = AgentTools.get_session_documents(session_id)
@@ -937,7 +1178,7 @@ def document_promoter_agent(state: AgentState) -> AgentState:
 
             state["messages"].append(AIMessage(
                 content=f"I found {len(session_docs)} session documents:\n\n{file_list}\n\n"
-                        f"Please specify which file you'd like to save by including its name in your message."
+                f"Please specify which file you'd like to save by including its name in your message."
             ))
             state["final_response"] = (
                 f"<p>I found <strong>{len(session_docs)}</strong> session documents:</p>"
@@ -954,13 +1195,14 @@ def document_promoter_agent(state: AgentState) -> AgentState:
         doc_to_save = session_docs[0]
 
     filename = doc_to_save.metadata.get("filename", "Unknown")
-    logger.info(f"📄 Preparing to save: {filename}, wants_embeddings={wants_embeddings}")
+    logger.info(
+        f"📄 Preparing to save: {filename}, wants_embeddings={wants_embeddings}")
 
     # Store promotion request in state for backend to handle
     # We'll signal the backend via a special response format
     state["messages"].append(AIMessage(
         content=f"Document Promoter: Preparing to save '{filename}' "
-                f"{'with embeddings' if wants_embeddings else 'without embeddings'}."
+        f"{'with embeddings' if wants_embeddings else 'without embeddings'}."
     ))
 
     # Create response that includes promotion metadata
@@ -1024,7 +1266,8 @@ def build_agent_workflow() -> StateGraph:
     workflow.add_node("financial_expert", financial_expert_agent)
     workflow.add_node("report_writer", report_writer_agent)
     workflow.add_node("critic", critic_agent)
-    workflow.add_node("document_promoter", document_promoter_agent)  # NEW
+    workflow.add_node("document_promoter", document_promoter_agent)
+    workflow.add_node("external_agent", external_agent_node)  # NEW - Phase 1
 
     # Set entry point
     workflow.set_entry_point("orchestrator")
@@ -1035,7 +1278,8 @@ def build_agent_workflow() -> StateGraph:
         route_next_agent,
         {
             "research": "research",
-            "document_promoter": "document_promoter",  # NEW routing
+            "document_promoter": "document_promoter",
+            "external_agent": "external_agent",  # NEW - Phase 1 routing
             END: END
         }
     )
@@ -1055,6 +1299,7 @@ def build_agent_workflow() -> StateGraph:
         route_next_agent,
         {
             "report_writer": "report_writer",
+            "external_agent": "external_agent",  # NEW - Can route to external agent
             END: END
         }
     )
@@ -1064,6 +1309,16 @@ def build_agent_workflow() -> StateGraph:
         route_next_agent,
         {
             "critic": "critic",
+            END: END
+        }
+    )
+
+    # NEW: External agent routing (Phase 1)
+    workflow.add_conditional_edges(
+        "external_agent",
+        route_next_agent,
+        {
+            "report_writer": "report_writer",
             END: END
         }
     )
@@ -1141,11 +1396,15 @@ def process_query_with_agents(
         transcript_context=None,
         excel_context=None,
         sources_metadata=[],
-        # Session documents (NEW)
+        # Session documents
         uploaded_document=None,
         session_documents=[],
         user_preference=None,
         session_id=session_id,
+        # A2A Integration (NEW - Phase 1)
+        discovered_agents=None,
+        external_capability=None,
+        external_agent_result=None,
         # Agent outputs
         research_findings=None,
         financial_validation=None,
@@ -1176,7 +1435,8 @@ def process_query_with_agents(
         logger.info(f"✅ WORKFLOW COMPLETE")
         logger.info(f"   Agents used: {final_state['agents_used']}")
         logger.info(f"   Processing time: {processing_time_ms:.0f}ms")
-        logger.info(f"   Confidence: {final_state.get('confidence_score', 'N/A')}")
+        logger.info(
+            f"   Confidence: {final_state.get('confidence_score', 'N/A')}")
         logger.info("=" * 80)
 
         # Deduplicate agents_used list (keep only unique agents in order of first appearance)
@@ -1202,7 +1462,8 @@ def process_query_with_agents(
                 sources_clean.append(source)
                 seen_sources.add(source_key)
 
-        logger.info(f"📚 Sources (cleaned): {len(sources_clean)} unique sources")
+        logger.info(
+            f"📚 Sources (cleaned): {len(sources_clean)} unique sources")
 
         # Return response
         return {

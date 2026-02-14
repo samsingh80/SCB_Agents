@@ -77,7 +77,7 @@ sap.ui.define([
 		 */
 		version: "1.120.2",
 		// buildinfo.lastchange is deprecated and is therefore defaulted to empty string
-		buildinfo : { lastchange : "", buildtime : "20260106-1351" }
+		buildinfo : { lastchange : "", buildtime : "20260209-1700" }
 	});
 
 	var syncCallBehavior = sap.ui.loader._.getSyncCallBehavior();

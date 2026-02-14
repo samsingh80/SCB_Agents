@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+
+    <title>EarningsAI - Agentic Platform with Joule</title>
+
+    <script
+      id="sap-ui-bootstrap"
+      src="https://ui5.sap.com/1.120.2/resources/sap-ui-core.js"
+      data-sap-ui-theme="sap_horizon"
+      data-sap-ui-resourceroots='{
+            "com.earningsai": "./"
+        }'
+      data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"
+      data-sap-ui-compatVersion="edge"
+      data-sap-ui-async="true"
+      data-sap-ui-frameOptions="trusted"
+      data-sap-ui-libs="sap.m,sap.ui.layout,sap.f,sap.uxap,sap.suite.ui.microchart"
+    ></script>
+
+    <link rel="stylesheet" type="text/css" href="css/style.css" />
+
+    <!-- JOULE INTEGRATION: 80/20 Layout Styles -->
+    <style>
+      /* Main Layout Container - 80/20 Split */
+      body.sapUiBody {
+        display: flex;
+        height: 100vh;
+        overflow: hidden;
+        margin: 0;
+        padding: 0;
+      }
+
+      /* Main Application Area - 80% */
+      #content {
+        width: 80%;
+        height: 100vh;
+        overflow-y: auto;
+        position: relative;
+      }
+
+      /* Joule Chat Sidebar - 20% */
+      #joule-chat-sidebar {
+        width: 20%;
+        min-width: 320px;
+        height: 100vh;
+        border-left: 1px solid #d9d9d9;
+        background: #ffffff;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        z-index: 1000;
+        box-shadow: -2px 0 8px rgba(0, 0, 0, 0.08);
+      }
+
+      /* Joule Header */
+      #joule-chat-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid #e5e5e5;
+        background: linear-gradient(180deg, #fafafa 0%, #f5f5f5 100%);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 56px;
+      }
+
+      #joule-chat-header h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: #32363a;
+        font-family: "SAP-72", "72", Arial, sans-serif;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      #joule-chat-header .joule-icon {
+        font-size: 20px;
+      }
+
+      #joule-minimize-btn {
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        padding: 6px 10px;
+        color: #6a6d70;
+        font-size: 18px;
+        border-radius: 4px;
+        transition: background 0.2s;
+      }
+
+      #joule-minimize-btn:hover {
+        background: rgba(0, 0, 0, 0.05);
+      }
+
+      /* Chat Container - Joule Web Client renders here */
+      #joule-chat-container {
+        flex: 1;
+        overflow: hidden;
+        position: relative;
+        background: #ffffff;
+      }
+
+      /* Hide default Joule floating launcher */
+      .das-webclient-expander,
+      .sap-das-webclient-expander {
+        display: none !important;
+      }
+
+      /* Loading State */
+      .joule-loading {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        gap: 12px;
+        color: #6a6d70;
+        font-family: "SAP-72", "72", Arial, sans-serif;
+      }
+
+      .joule-loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #f0f0f0;
+        border-top-color: #0a6ed1;
+        border-radius: 50%;
+        animation: joule-spin 1s linear infinite;
+      }
+
+      @keyframes joule-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Mobile Toggle Button */
+      #joule-toggle-btn {
+        display: none;
+      }
+
+      /* Responsive Design */
+      @media (max-width: 1280px) {
+        #content {
+          width: 75%;
+        }
+        #joule-chat-sidebar {
+          width: 25%;
+        }
+      }
+
+      @media (max-width: 1024px) {
+        #content {
+          width: 70%;
+        }
+        #joule-chat-sidebar {
+          width: 30%;
+          min-width: 280px;
+        }
+      }
+
+      @media (max-width: 768px) {
+        body.sapUiBody {
+          flex-direction: column;
+        }
+        #content {
+          width: 100%;
+          height: 60vh;
+        }
+        #joule-chat-sidebar {
+          width: 100%;
+          height: 40vh;
+          border-left: none;
+          border-top: 2px solid #d9d9d9;
+          min-width: unset;
+        }
+      }
+
+      @media (max-width: 600px) {
+        #content {
+          width: 100%;
+          height: 100vh;
+        }
+
+        #joule-chat-sidebar {
+          position: fixed;
+          right: -100%;
+          top: 0;
+          width: 100%;
+          height: 100vh;
+          transition: right 0.3s ease;
+          z-index: 9999;
+          box-shadow: -4px 0 16px rgba(0, 0, 0, 0.2);
+        }
+
+        #joule-chat-sidebar.visible {
+          right: 0;
+        }
+
+        #joule-toggle-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: fixed;
+          bottom: 24px;
+          right: 24px;
+          background: #0a6ed1;
+          color: white;
+          border-radius: 50%;
+          width: 56px;
+          height: 56px;
+          font-size: 24px;
+          z-index: 9998;
+          box-shadow: 0 4px 12px rgba(10, 110, 209, 0.4);
+          border: none;
+          cursor: pointer;
+          transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        #joule-toggle-btn:hover {
+          transform: scale(1.05);
+          box-shadow: 0 6px 16px rgba(10, 110, 209, 0.5);
+        }
+
+        #joule-toggle-btn:active {
+          transform: scale(0.95);
+        }
+      }
+    </style>
+  </head>
+  <body class="sapUiBody sapUiSizeCompact" id="content">
+    <!-- SAPUI5 Component Container -->
+    <div
+      data-sap-ui-component
+      data-name="com.earningsai"
+      data-id="container"
+      data-settings='{"id":"earningsai"}'
+    ></div>
+
+    <!-- JOULE CHAT SIDEBAR (20%) -->
+    <div id="joule-chat-sidebar">
+      <div id="joule-chat-header">
+        <h2><span class="joule-icon">💬</span>Joule Assistant</h2>
+        <button id="joule-minimize-btn" onclick="toggleJoule()" title="Close">
+          ✕
+        </button>
+      </div>
+      <div id="joule-chat-container">
+        <div class="joule-loading">
+          <div class="joule-loading-spinner"></div>
+          <div>Initializing Joule...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Toggle Button -->
+    <button id="joule-toggle-btn" onclick="toggleJoule()" title="Open Joule">
+      💬
+    </button>
+
+    <!-- JOULE INTEGRATION: Official SAP DAS Web Client -->
+    <script>
+      // ===================================================================
+      // STEP 1: Initialize Web Client Bridge (Official SAP Method)
+      // ===================================================================
+      window.sapdas = window.sapdas || {};
+      window.sapdas.webclientBridge = window.sapdas.webclientBridge || {};
+
+      window.sapdas.webclientBridge = {
+        /**
+         * Returns the ID of the container element where Joule should render
+         * This enables embedding Joule in our custom sidebar
+         */
+        getContainerId: function () {
+          return "joule-chat-container";
+        },
+
+        /**
+         * Hide the default floating expander button
+         * We're using our own sidebar UI instead
+         */
+        hideExpander: function () {
+          return true;
+        },
+
+        /**
+         * Set theme to match SAPUI5 application
+         */
+        getTheme: function () {
+          return "sap_horizon";
+        },
+
+        /**
+         * Optional: Called when Joule is ready
+         */
+        onReady: function () {
+          console.log("✅ Joule Web Client is ready");
+        },
+
+        /**
+         * Optional: Handle errors
+         */
+        onError: function (error) {
+          console.error("❌ Joule Web Client error:", error);
+          document.getElementById("joule-chat-container").innerHTML =
+            '<div class="joule-loading">Error loading Joule: ' +
+            error +
+            "</div>";
+        },
+      };
+
+      // ===================================================================
+      // STEP 2: Toggle function for mobile sidebar
+      // ===================================================================
+      function toggleJoule() {
+        const sidebar = document.getElementById("joule-chat-sidebar");
+        sidebar.classList.toggle("visible");
+      }
+
+      // ===================================================================
+      // STEP 3: Load Joule Web Client (Official SAP DAS Method)
+      // ===================================================================
+      (function () {
+        // Production configuration with actual values
+        const das_props = {
+          // DAS tenant URL from BTP
+          url: "https://joule-skills-dev.us10.sapdas.cloud.sap/resources/public/webclient/bootstrap.js",
+
+          // Assistant name
+          botname: "da_ecosystem",
+          
+          // Expander preferences (decoded: onboarding message, theme, etc.)
+          expanderPreferences: "JTdCJTIyb25ib2FyZGluZ01lc3NhZ2UlMjIlM0ElMjJDb21lJTIwc3BlYWslMjB0byUyMG1lJTIxJTIyJTJDJTIyZXhwYW5kZXJUaXRsZSUyMiUzQSUyMiUyMiUyQyUyMmV4cGFuZGVyTG9nbyUyMiUzQSUyMkNVWF9BdmF0YXIuc3ZnJTIyJTJDJTIydGhlbWUlMjIlM0ElMjJzYXBfaG9yaXpvbiUyMiU3RA==",
+        };
+
+        console.log("🔄 Loading Joule Web Client from:", das_props.url);
+
+        // Create script element with official SAP data attributes
+        const wc_script = document.createElement("script");
+
+        // Required attributes per SAP documentation
+        wc_script.setAttribute("src", das_props.url);
+        wc_script.setAttribute("data-bot-name", das_props.botname);
+        wc_script.setAttribute("data-expander-type", "CUSTOM"); // Using custom sidebar
+        
+        // Set expander preferences (contains theme, onboarding message, etc.)
+        wc_script.setAttribute("data-expander-preferences", das_props.expanderPreferences);
+
+        // Script load success handler
+        wc_script.onload = function () {
+          console.log("✅ Joule Web Client script loaded successfully");
+
+          // Wait a moment for initialization
+          setTimeout(function () {
+            // Use official SAP Web Client API
+            if (window.sap && window.sap.das && window.sap.das.webclient) {
+              console.log("✅ Joule Web Client API available");
+
+              // Set theme to match SAPUI5
+              sap.das.webclient.setTheme("sap_horizon");
+
+              // Show the Web Client in our custom container
+              sap.das.webclient.show();
+
+              console.log("✅ Joule initialized in sidebar container");
+
+              // Remove loading spinner
+              const container = document.getElementById("joule-chat-container");
+              const loading = container.querySelector(".joule-loading");
+              if (loading) {
+                loading.style.display = "none";
+              }
+            } else {
+              console.error("❌ Joule Web Client API not available");
+              console.error("Available namespaces:", Object.keys(window.sap || {}));
+              document.getElementById("joule-chat-container").innerHTML =
+                '<div class="joule-loading">⚠️ Joule API not available. Please check configuration.</div>';
+            }
+          }, 500);
+        };
+
+        // Script load error handler
+        wc_script.onerror = function () {
+          console.error("❌ Failed to load Joule Web Client script");
+          console.error("Script URL:", das_props.url);
+          document.getElementById("joule-chat-container").innerHTML =
+            '<div class="joule-loading">⚠️ Failed to load Joule<br><small>Check DAS tenant URL and network access</small></div>';
+        };
+
+        // Add script to document head (official SAP method)
+        document.head.appendChild(wc_script);
+
+        console.log("📝 Joule script tag added to document");
+      })();
+    </script>
+  </body>
+</html>

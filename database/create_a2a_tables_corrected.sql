@@ -1,0 +1,63 @@
+-- A2A Protocol Tables Creation Script (CORRECTED)
+-- To be executed by DBADMIN user
+-- Version: v1.0.29
+
+SET SCHEMA EARNINGSAI_ECOSYSTEM;
+
+-- ============================================================
+-- Step 1: Create A2A_MESSAGES Table
+-- ============================================================
+CREATE COLUMN TABLE A2A_MESSAGES (
+    MESSAGE_ID NVARCHAR(36) PRIMARY KEY,
+    SESSION_ID NVARCHAR(36),
+    TASK_ID NVARCHAR(36),
+    ROLE NVARCHAR(20) NOT NULL,
+    CONTENT NCLOB,
+    METADATA NCLOB,
+    CREATED_AT TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create indexes for A2A_MESSAGES
+CREATE INDEX IDX_A2A_MSG_SESSION ON A2A_MESSAGES (SESSION_ID);
+CREATE INDEX IDX_A2A_MSG_TASK ON A2A_MESSAGES (TASK_ID);
+CREATE INDEX IDX_A2A_MSG_CREATED ON A2A_MESSAGES (CREATED_AT);
+
+-- ============================================================
+-- Step 2: Create A2A_TASKS Table
+-- ============================================================
+CREATE COLUMN TABLE A2A_TASKS (
+    TASK_ID NVARCHAR(36) PRIMARY KEY,
+    SESSION_ID NVARCHAR(36),
+    AGENT_ID NVARCHAR(100),
+    CAPABILITY NVARCHAR(100) NOT NULL,
+    INPUT_PARAMS NCLOB,
+    OUTPUT_RESULT NCLOB,
+    STATUS NVARCHAR(20) NOT NULL DEFAULT 'pending',
+    ERROR_MESSAGE NCLOB,
+    DURATION_MS INTEGER,
+    METADATA NCLOB,
+    CREATED_AT TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    STARTED_AT TIMESTAMP,
+    COMPLETED_AT TIMESTAMP
+);
+
+-- Create indexes for A2A_TASKS
+CREATE INDEX IDX_A2A_TASK_SESSION ON A2A_TASKS (SESSION_ID);
+CREATE INDEX IDX_A2A_TASK_STATUS ON A2A_TASKS (STATUS);
+CREATE INDEX IDX_A2A_TASK_CAPABILITY ON A2A_TASKS (CAPABILITY);
+CREATE INDEX IDX_A2A_TASK_AGENT ON A2A_TASKS (AGENT_ID);
+CREATE INDEX IDX_A2A_TASK_CREATED ON A2A_TASKS (CREATED_AT);
+
+-- ============================================================
+-- Step 3: Grant Privileges to Application User
+-- ============================================================
+GRANT SELECT, INSERT, UPDATE, DELETE ON A2A_MESSAGES TO EARNINGSAI_ECOSYSTEM_USER;
+GRANT SELECT, INSERT, UPDATE, DELETE ON A2A_TASKS TO EARNINGSAI_ECOSYSTEM_USER;
+
+-- ============================================================
+-- Step 4: Verification
+-- ============================================================
+SELECT TABLE_NAME, RECORD_COUNT 
+FROM M_TABLES 
+WHERE SCHEMA_NAME = 'EARNINGSAI_ECOSYSTEM' 
+AND TABLE_NAME IN ('A2A_MESSAGES', 'A2A_TASKS');

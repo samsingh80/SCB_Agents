@@ -4,6 +4,13 @@
   "sessionTimeout": 30,
   "routes": [
     {
+      "source": "^/consent/(.*)$",
+      "target": "/consent/$1",
+      "destination": "earningsai-backend",
+      "authenticationType": "xsuaa",
+      "csrfProtection": false
+    },
+    {
       "source": "^/api/(.*)$",
       "target": "/api/$1",
       "destination": "earningsai-backend",
@@ -24,5 +31,19 @@
   "compression": {
     "enabled": true,
     "minSize": 2048
-  }
+  },
+  "responseHeaders": [
+    {
+      "name": "Cache-Control",
+      "value": "no-cache, no-store, must-revalidate, max-age=0"
+    },
+    {
+      "name": "Pragma",
+      "value": "no-cache"
+    },
+    {
+      "name": "Expires",
+      "value": "0"
+    }
+  ]
 }

@@ -1,34 +1,43 @@
 <!DOCTYPE html>
 <html>
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
-    <title>EarningsAI - Agentic Platform</title>
+    <title>EarningsAI - Agentic Platform with Joule</title>
 
     <script
-        id="sap-ui-bootstrap"
-        src="https://ui5.sap.com/1.120.2/resources/sap-ui-core.js"
-        data-sap-ui-theme="sap_horizon"
-        data-sap-ui-resourceroots='{
+      id="sap-ui-bootstrap"
+      src="https://ui5.sap.com/1.120.2/resources/sap-ui-core.js"
+      data-sap-ui-theme="sap_horizon"
+      data-sap-ui-resourceroots='{
             "com.earningsai": "./"
         }'
-        data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"
-        data-sap-ui-compatVersion="edge"
-        data-sap-ui-async="true"
-        data-sap-ui-frameOptions="trusted"
-        data-sap-ui-libs="sap.m,sap.ui.layout,sap.f,sap.uxap,sap.suite.ui.microchart">
-    </script>
+      data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"
+      data-sap-ui-compatVersion="edge"
+      data-sap-ui-async="true"
+      data-sap-ui-frameOptions="trusted"
+      data-sap-ui-libs="sap.m,sap.ui.layout,sap.f,sap.uxap,sap.suite.ui.microchart"
+    ></script>
 
-    <link rel="stylesheet" type="text/css" href="css/style.css">
-</head>
-<body class="sapUiBody sapUiSizeCompact" id="content">
+    <link rel="stylesheet" type="text/css" href="css/style.css" />
+  </head>
+  <body class="sapUiBody sapUiSizeCompact">
+    <!-- SAPUI5 Application -->
     <div
-        data-sap-ui-component
-        data-name="com.earningsai"
-        data-id="container"
-        data-settings='{"id":"earningsai"}'>
-    </div>
-</body>
+      data-sap-ui-component
+      data-name="com.earningsai"
+      data-id="container"
+      data-settings='{"id":"earningsai"}'
+    ></div>
+
+    <!-- JOULE INTEGRATION: Official SAP DAS Web Client Script -->
+    <script
+      src="https://joule-skills-dev.us10.sapdas.cloud.sap/resources/public/webclient/bootstrap.js"
+      data-bot-name="da_ecosystem"
+      data-expander-type="DEFAULT"
+      data-expander-preferences="JTdCJTIyb25ib2FyZGluZ01lc3NhZ2UlMjIlM0ElMjJDb21lJTIwc3BlYWslMjB0byUyMG1lJTIxJTIyJTJDJTIyZXhwYW5kZXJUaXRsZSUyMiUzQSUyMiUyMiUyQyUyMmV4cGFuZGVyTG9nbyUyMiUzQSUyMkNVWF9BdmF0YXIuc3ZnJTIyJTJDJTIydGhlbWUlMjIlM0ElMjJzYXBfaG9yaXpvbiUyMiU3RA=="
+    ></script>
+  </body>
 </html>

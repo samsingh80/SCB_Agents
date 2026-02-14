@@ -12,13 +12,39 @@ TABLE_NAMES = {
     "non_transcript": "GENAI_EARNINGS_Q125_EMBEDDED_NON_TRANSCRIPTS",
     "excel_non_transcript": "GENAI_EARNINGS_Q125_EMBEDDED_EXCEL_NON_TRANSCRIPTS"
 }
+
+# Ollama-specific table names (768-dimension embeddings from nomic-embed-text)
+OLLAMA_TABLE_NAMES = {
+    "transcript": "GENAI_EARNINGS_OLLAMA_EMBEDDED_TRANSCRIPTS",
+    "non_transcript": "GENAI_EARNINGS_OLLAMA_EMBEDDED_NON_TRANSCRIPTS",
+    "excel_non_transcript": "GENAI_EARNINGS_OLLAMA_EMBEDDED_EXCEL_NON_TRANSCRIPTS"
+}
+
 DUBLIN_CORE_METADATA = "EARNINGS_DUBLIN_CORE_METADATA_UI5"
 
-# Embedding model configuration
+# Embedding model configuration - AI Core text-embedding-3-large
 EMBEDDING_MODEL = "text-embedding-3-large"
-EMBEDDING_DEPLOYMENT_ID = "d1bb463143d833e2"  # AI Core deployment ID for text-embedding-3-large
-EMBEDDING_CONFIG_ID = "c00d79ee-b0fd-4fa3-be9f-ce6ff8cb959b"  # AI Core configuration ID
-#HANA_DB_API ="3cb8ff87-b67f-4b68-8106-e297566641ef.hana.prod-ap11.hanacloud.ondemand.com"
+# v1.0.153: Reduce dimensions to 768 to match Ollama embeddings (nomic-embed-text)
+EMBEDDING_DIMENSIONS = 768
+# AI Core deployment ID for text-embedding-3-large
+EMBEDDING_DEPLOYMENT_ID = "d1bb463143d833e2"
+# AI Core configuration ID
+EMBEDDING_CONFIG_ID = "c00d79ee-b0fd-4fa3-be9f-ce6ff8cb959b"
+# HANA_DB_API ="3cb8ff87-b67f-4b68-8106-e297566641ef.hana.prod-ap11.hanacloud.ondemand.com"
+
+# Ollama configuration (AI Core-hosted Ollama with nomic-embed-text and llama3.1)
+# These will be set via environment variables in mta.yaml
+OLLAMA_DEPLOYMENT_URL = os.getenv('OLLAMA_DEPLOYMENT_URL', '')
+OLLAMA_AUTH_URL = os.getenv('OLLAMA_AUTH_URL', '')
+OLLAMA_CLIENT_ID = os.getenv('OLLAMA_CLIENT_ID', '')
+OLLAMA_CLIENT_SECRET = os.getenv('OLLAMA_CLIENT_SECRET', '')
+OLLAMA_RESOURCE_GROUP = os.getenv('OLLAMA_RESOURCE_GROUP', 'default')
+
+# Embedding router configuration
+PREFERRED_EMBEDDING_PROVIDER = os.getenv(
+    'PREFERRED_EMBEDDING_PROVIDER', 'AI_CORE_LARGE')  # Options: AI_CORE_LARGE, OLLAMA
+# Enable fallback to alternative provider
+ENABLE_EMBEDDING_FALLBACK = os.getenv('ENABLE_EMBEDDING_FALLBACK', 'true')
 
 # Bedrock model configuration
 MODEL_ID = "anthropic--claude-3.5-sonnet"
@@ -61,7 +87,7 @@ IMAGE_EXTENSIONS = ["jpeg", "png"]
 # def get_known_banks() -> dict:
 #     """
 #     Load and parse the KNOWN_BANKS_JSON into a dictionary.
-    
+
 #     Returns:
 #         dict: Dictionary with bank codes as keys and names as values.
 #     """
@@ -70,15 +96,19 @@ IMAGE_EXTENSIONS = ["jpeg", "png"]
 #     except json.JSONDecodeError as e:
 #         raise ValueError(f"Failed to parse KNOWN_BANKS: {str(e)}")
 
+
 def load_config():
     """Load environment variables from .env file."""
     load_dotenv()
+
 
 def get_documents_dir_path():
     """Get default documents directory path."""
     return os.path.join(load_config()['local_path'], "Documents")
 
+
 def get_default_schema():
     return os.getenv('DEF_SCHEMA', 'EARNINGSAI_ECOSYSTEM')
+
 
 DEF_SCHEMA = get_default_schema()
